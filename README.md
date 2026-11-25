@@ -53,7 +53,8 @@ ai-workstation-setup/
 │   ├── 08-remote-access.sh      Tailscale and Open WebUI (optional)
 │   ├── 09-gaming.sh             Steam, Proton, GameMode, MangoHud (optional)
 │   ├── 10-models.sh             ComfyUI, voice and GGUF downloads
-│   └── 11-shell-env.sh          One env file, sourced by .profile and .bashrc
+│   ├── 11-shell-env.sh          One env file, sourced by .profile and .bashrc
+│   └── 12-terminal-agents.sh    opencode and OpenClaw, wired to what is serving
 ├── server/                      Phases 12-21 — the always-on platform
 │   ├── setup-all.sh             Runs every step below, in order
 │   ├── common.sh                Shared paths and cluster helpers
@@ -204,13 +205,15 @@ The five recommendations you collected are one stack, not five alternatives.
 - **Strata** (`Niko1221/Strata`, MIT) — a runner specialised in large sparse mixture-of-experts models. It serves three base models, of which two run here: **Qwen3.8-Flash-Next** (125B, ~10 of 512 experts per layer active) and **Qwen3.6-35B-A3B** (35B, Apache 2.0). Caches hot experts in VRAM, keeps the rest in RAM, streams the remainder off SSD. Beats a plain Ollama install because Ollama splits by layer, which is the wrong strategy for sparse MoE. Install several and switch with `strata launch --preset` — see [reference/strata-models.md](reference/strata-models.md).
 - **LM Studio Bionic** — GUI agent app over the LM Studio runtime. Chat, coding projects with inline diffs, document work, local voice transcription, MCP.
 - **Pi** (`earendil-works/pi`) — minimal terminal coding agent. Connects to any OpenAI-compatible endpoint.
+- **opencode** (`@opencode/cli`) — terminal coding agent with tools and inline diffs. Same endpoint, same interchangeability.
+- **OpenClaw** (`openclaw`) — the front-end that keeps sessions and memory across restarts. Needs Node 24.22.1+ / 26, which the Ubuntu side does not ship, so [`ubuntu/12-terminal-agents.sh`](ubuntu/12-terminal-agents.sh) brings Node into `~/.local` rather than touching the distro package.
 - **vLLM** — high-throughput server that assumes the whole model fits in VRAM. Skip it on 16 GB.
 
 ### Interchangeability
 
 - Run **exactly one** general engine: llama.cpp server, Ollama, or the LM Studio runtime. They are redundant with each other.
 - **Strata is not a substitute for any of them**, and none of them substitute for it. Run Strata *and* one general engine.
-- **Agent front-ends are fully interchangeable** and can run simultaneously against the same endpoint: LM Studio Bionic, Pi, Cursor, Open WebUI.
+- **Agent front-ends are fully interchangeable** and can run simultaneously against the same endpoint: LM Studio Bionic, Pi, opencode, OpenClaw, Cursor, Open WebUI.
 
 ## Expectations on this hardware
 
