@@ -25,7 +25,8 @@ The split is deliberate. `AI_ROOT` is large and re-downloadable, so it is never 
 /home/rilwan/ai/
 ├── strata/                                    Strata model packs       see caveat below
 ├── gguf/
-│   └── Qwen2.5-14B-Instruct-Q4_K_M.gguf       llama.cpp default        ~9 GB
+│   ├── Qwen2.5-14B-Instruct-Q4_K_M.gguf       llama.cpp default        ~9 GB
+│   └── one of the unlocked four, optional     fetched by name only, 13–61 GB
 ├── comfyui/
 │   ├── models/
 │   │   ├── diffusion_models/
@@ -179,7 +180,16 @@ All in `/usr/local/bin/`, installed by the phase in brackets:
 
 `strata`, `hf` and `uv` install to `/home/rilwan/.local/bin`. That directory is put on `PATH` by `/home/rilwan/.config/ai-workstation/env.sh`, the single generated file that both `~/.profile` and `~/.bashrc` source — see [the user guide](user-guide.md#make-the-helpers-reachable-from-anywhere). `ubuntu/10-models.sh` also adds it explicitly, because a script run by path is a non-interactive shell and reads neither file. `k3s`, `kubectl`, `crictl` and `ctr` are in `/usr/local/bin`, installed by the k3s installer.
 
-Not on PATH, run from the kit by path — these are the day-to-day ones, documented in [../ops/README.md](../ops/README.md):
+The terminal coding agents (phase 8.11) also live under `~/.local`, because npm's default global prefix `/usr/local` is root-owned and this kit does not sudo:
+
+| Path | What |
+|---|---|
+| `~/.local/bin/opencode`, `~/.local/bin/openclaw` | symlinks into `~/.local/lib/node_modules/`, written by `npm i -g --prefix ~/.local` |
+| `~/.local/lib/node_modules/@opencode/cli`, `~/.local/lib/node_modules/openclaw` | 1.1 GB and 689 MB of CLI and dependencies |
+| `~/.local/lib/node-v26/bin/node`, linked at `~/.local/bin/node` | **a PATH shadow, not a replacement.** Node 26.13.1, required by OpenClaw (floor 24.22.1+). `/usr/bin/node` stays at 22. Any shell whose `PATH` lacks `~/.local/bin` — a bare cron line, a systemd unit with no `Path=` — still sees 22, and OpenClaw installed from there is the empty `0.0.1` placeholder it warns about |
+| `~/.config/opencode/opencode.json`, `~/.openclaw/openclaw.json` | both written by `strata connect`, which backs up whatever it replaces (`*.strata-bak-*`) |
+| `~/ai/agents/openclaw` | OpenClaw's workspace — its notes and memory. Deleting it loses memory across sessions; moving it does the same, silently |
+| `~/.openclaw/logs/openclaw.log` | set as `logging.file`; unset, OpenClaw tries a day-named file in the current directory and reports `records dropped` at every call |
 
 | Script | Does |
 |---|---|

@@ -10,6 +10,7 @@
 #
 #   ./10-models.sh              every group (image, video, voice, text)
 #   ./10-models.sh image voice  only those groups
+#   ./10-models.sh uncensored   the unlocked four - never part of the default
 #   ./10-models.sh --status     what is downloaded and what is left
 #
 # Re-running is cheap, and after the first run it is close to free: every
@@ -50,7 +51,8 @@ if [[ "$SHOW_STATUS" == yes ]]; then
     ledger_init
     for g in "${WANT_GROUPS[@]}"; do
         awk -F'\t' -v g="$g" \
-            '$1 !~ /^#/ && NF >= 4 && (g == "all" || $1 == g) {
+            '$1 !~ /^#/ && NF >= 4 && (g == "all" || $1 == g) &&
+                 !(g == "all" && $1 == "uncensored") {
                  label = ($3 == "*") ? $2 : $3
                  sub(/.*\//, "", label)
                  printf "%s::%s\t%-6s %s\n", $2, $3, $1, label
@@ -107,7 +109,15 @@ info "Free on $AI_ROOT: ${avail_gb} GB"
 # The full manifest is roughly 100 GB: ~20 for Z-Image, ~38 for Wan 2.2, ~9
 # for the GGUF and ~3 for the voice models, plus the staging copy each file
 # passes through before it is moved into place.
+#
+# The uncensored group is ~124 GB on top of that, is never part of all, and
+# is budgeted at roughly twice its size while it runs: staging sits beside the
+# destination so each file is briefly in two places. Name it and the guard
+# raises itself.
 need_gb=110
+for g in "${WANT_GROUPS[@]}"; do
+    [[ "$g" == uncensored ]] && need_gb=248
+done
 if (( avail_gb < need_gb )); then
     warn "Less than ${need_gb} GB free. The download may not complete."
     warn "See reference/partition-layout.md for the disk budget."
@@ -135,12 +145,19 @@ cat <<EOF
   Models are under $AI_ROOT:
 
     comfyui/models/   image and video checkpoints, encoders and VAEs
-    gguf/             Qwen2.5-14B-Instruct-Q4_K_M.gguf for llama.cpp
+    gguf/             Qwen2.5-14B-Instruct-Q4_K_M.gguf for llama.cpp, plus
+                      the unlocked four when you fetch them by group name
     voice/kokoro/     speech synthesis
     voice/whisper/    transcription, used in preference to downloading at runtime
 
   Serve the GGUF:
       $APPS/start-llama-server.sh Qwen2.5-14B-Instruct-Q4_K_M.gguf
+
+  Serve one of the unlocked four instead - llama.cpp holds one file at a time,
+  so switch.sh stops the current model before the next one loads:
+      ops/switch.sh llamacpp $AI_ROOT/gguf/<one-of-the-four>.gguf
+      What each one is, and the two rules that go with them:
+      reference/uncensored-models.md
 
   What has been downloaded so far:  ./10-models.sh --status
   Ledger (the source of truth):     $DOWNLOAD_LEDGER

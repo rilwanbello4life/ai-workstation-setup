@@ -2,7 +2,7 @@
 
 Every path below is relative to the AI root on whichever system you are on: `C:\AI` on Windows, `~/ai` on Ubuntu. The two systems share nothing, so **run the download on each OS separately**.
 
-Download with [`download-models.ps1`](download-models.ps1) (Windows) or [`download-models.sh`](download-models.sh) (Linux). Both take a group name: `image`, `video`, `voice`, `text`, or `all`. Everything in the tables below that is marked *verified* is in [`manifest.tsv`](manifest.tsv) and arrives with `all`; entries marked *verify* or listed as optional are deliberately left for you to fetch by hand.
+Download with [`download-models.ps1`](download-models.ps1) (Windows) or [`download-models.sh`](download-models.sh) (Linux). Both take a group name: `image`, `video`, `voice`, `text`, `uncensored`, or `all`. Everything in the tables below that is marked *verified* is in [`manifest.tsv`](manifest.tsv) and arrives with `all` — **except the `uncensored` group, which is fetched by name only.** See [the group that is not in `all`](#the-unlocked-four-the-uncensored-group) for why it is held apart.
 
 **Verification status** is marked on each entry. Entries marked *verify* are correct in shape but the exact repository may have been renamed — use ComfyUI Manager's model browser or `hf search` to confirm before downloading rather than trusting the string blindly.
 
@@ -75,6 +75,23 @@ Handled outside this manifest:
   On Windows you can equally pick one through LM Studio's model browser, which only lists GGUFs it has verified against the current runtime — point LM Studio's models directory at `C:\AI\gguf` so both tools share the same files.
 
 Rule of thumb for what fits: at Q4_K_M a dense model needs about `parameters × 0.6 GB`. With 16 GB of VRAM, stay at or under 14B if you want the whole model resident with room for context.
+
+## The unlocked four (the `uncensored` group) *(verified)*
+
+Two abliterated, two uncensored — all Apache 2.0, and none of them served by Strata. Its catalogue is seven aligned Qwen families and one Swift fine-tune, and there is no way to point it at a file you downloaded, so these are a manifest group rather than a Strata tier, and they run under llama.cpp on 8081. What each one is, why it was chosen for this machine, and the serving command: [uncensored-models.md](../reference/uncensored-models.md).
+
+| File | Repository | Destination | Size |
+|---|---|---|---:|
+| `Huihui-Qwen3.8-27B-abliterated-UD-IQ4_XS.gguf` | `huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF` | `gguf/` | 13.41 GiB |
+| `RVN-IQ4_XS.gguf` | `0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF` | `gguf/` | 14.15 GiB |
+| `Huihui-Qwen3.6-35B-A3B-abliterated-ggml-model-Q8_0.gguf` | `huihui-ai/Huihui-Qwen3.6-35B-A3B-abliterated-MTP-GGUF` | `gguf/` | 35.21 GiB |
+| `Qwen3.5-122B-A10B-Uncensored-HauhauCS-Aggressive-IQ4_XS.gguf` | `HauhauCS/Qwen3.5-122B-A10B-Uncensored-HauhauCS-Aggressive` | `gguf/` | 60.76 GiB |
+
+**~124 GB, fetched by name only — never with `all`, on either OS.** The exclusion is enforced in both downloaders, and the reason is that `all` is what a fresh machine and an overnight run do; a group that names what is fetched is the only safe reading of "everything" when what it fetches refuses nothing. It also cannot exist on the Windows side — 124 GB against the ~650 GB that remains for games once the stack is in.
+
+Sizing follows the dense/MoE split rather than one rule, which is why the group looks lopsided: the two 27B files are the largest quant whose weights plus KV cache sit fully in the 16.3 GB card — a dense model that spills pays that spill for every token — while the 35 GiB and 61 GiB MoE files are sized against RAM, because only ~3B of 35B and ~10B of 122B are active per token and the experts the card cannot hold cost one mmap lookup when they are used. llama.cpp serves one GGUF at a time, so the four share `gguf/` and swapping costs a reload.
+
+Space: staging sits under the AI root, not in `/tmp` — `/tmp` here is a 45 GB tmpfs and the 61 GB file cannot exist there at all, which reports as a failed download that reads like an unreachable repository. The cost of staging beside the destination is that each file is briefly in two places on the drive, so have ~122 GB free beyond the group's own 124 while it runs.
 
 ## Image
 
@@ -165,6 +182,7 @@ Avoid XTTS-v2 and F5-TTS unless the project is non-commercial — both have lice
 | Wan 2.2 14B GGUF Q4_K_M + LoRAs | ~25 GB | ~25 GB |
 | Voice models | ~3 GB | ~3 GB |
 | A few 12–14B GGUF chat models | ~30 GB | ~30 GB |
+| Unlocked four (`uncensored` group) — **opt-in, not in the total** | ~124 GB | not fetched |
 | **Total** | **~241 GB** | **~182 GB** |
 
 Strata is the reason the two columns differ. It serves one model at a time, so installing several is purely a disk question — Ubuntu's 2 TB takes the full catalogue, while Windows takes Coder and Qwen3.6 only.

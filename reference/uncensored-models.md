@@ -14,54 +14,93 @@ A third term, **heretic**, has appeared recently: automated abliteration with pu
 
 ## Picks for this machine
 
-96 GB of RAM and 16 GB of VRAM. These are dense models, not MoE, so unlike Flash-Next the whole weight file is active and the rule is simply *weights plus KV cache must fit in RAM, and as much as possible should fit in VRAM*.
+Four: **two abliterated, two uncensored**, one dense and one MoE of each kind. Sized for the rule you asked for — *as much of the card as the model can use, and much bigger where the weights can be shared with RAM*.
 
-| Pick | Base | Params | Size at the quant I would use | Why this one |
-|---|---|---:|---:|---|
-| **Huihui-Qwen3.8-27B-abliterated** | Qwen3.8-27B | 27.8B | Q8_0_L, ~31 GiB | The card names the exact layers edited (18–51) and says the vision and MTP parts were left alone. Apache 2.0. 262K native context. Same model generation as your main Strata pack, so the behaviour is familiar. |
-| **Llama-3.3-70B-Instruct-abliterated** | Llama 3.3 70B | 70.6B | Q6_K, ~58 GiB | The large dense option. Runs on every stack, has been re-quantised by several publishers, and at 70B dense it reasons differently from a sparse MoE — genuinely a second opinion rather than the same model unlocked. **Licence caveat below.** |
-| **Dolphin Mistral 24B Venice Edition** | Mistral-Small-24B | 24B | Q8_0, ~26 GiB | The fine-tune rather than the edit, for when abliteration damage is the thing you are working around. Apache 2.0. |
+The rule is only that simple-looking, because dense and MoE fail the card in opposite directions:
 
-Use [bartowski](https://huggingface.co/bartowski)'s imatrix GGUF conversions where they exist. Importance-matrix quantisation measurably beats plain quantisation at the same file size, and it costs nothing extra to prefer it.
+- **A dense model is card-bound, like the diffusion models are.** Every parameter is touched on every token, so weights that spill to RAM are read again for every token. On a 16.3 GB card that means the right quant is the one whose **weights plus KV cache fit in the card**, not the biggest that fits in RAM — Q6_K at 21 GiB runs the same 27B *slower* than Q4-class at 13 GiB does, and it is the spill that reads as the model being "too large".
+- **A MoE is RAM-bound, exactly as the Strata packs are.** Only ~3B of 35B and ~10B of 122B are active per token, so the experts the card cannot hold sit in RAM and cost one mmap lookup when they are used. That is what lets an unlocked MoE be 35 GiB or 61 GiB on a 16 GB card at nearly card speed.
 
-**Two is the right number to keep**, not five. These are dense models where quality tracks size closely, so a 27B and a 70B cover the ground; a 13B abliterated model adds nothing a 27B does not do better.
+| Pick | Kind | Base | Params | File | Why this one |
+|---|---|---|---:|---|---|
+| **Huihui-Qwen3.8-27B-abliterated** | dense, abliterated | Qwen3.8-27B | 27.8B | `...-UD-IQ4_XS.gguf` **13.41 GiB** | The card names the layers it edited — **22 to 52, 0-based**, the rest untouched — and the earlier row in this file said 18–51, which was the previous release. Apache 2.0, 262K native context, and the same model generation as your main Strata pack, so the difference you feel is the unlock and not a different model. The UD quant is the importance-matrix variant of the same file size, so it is the better byte for the same fit. |
+| **Qwen3.8-27B RVN (heretic-abliterated)** | dense, heretic | Qwen3.8-27B | 27.8B | `RVN-IQ4_XS.gguf` **14.15 GiB** | The **ARA** abliteration — heretic's arbitrary-rank ablation, a matrix fit rather than removing one direction, so it says which guardrails it left standing and was refined twice on top of `trohrbaugh/Qwen3.8-27B-heretic-ara`. The one option here whose method is published. **Trap:** the repo also carries `Qwen3.8-27B-Heretic-Q4_K_M.gguf` at 15.41 GiB, kept only for download-count continuity — that is the *older* single-pass edit, not RVN. |
+| **Huihui-Qwen3.6-35B-A3B-abliterated** | MoE, abliterated | Qwen3.6-35B-A3B | 35B / A3B | `...-ggml-model-Q8_0.gguf` **35.21 GiB** | The unlocked twin of a pack you already run, at **Q8_0** — the whole point of the MoE rule above: 3B active is what the card holds, so the file can be near-lossless without the card caring. Apache 2.0. |
+| **Qwen3.5-122B-A10B (HauhauCS Aggressive)** | MoE, uncensored | Qwen3.5-122B-A10B | 122B / A10B | `...-IQ4_XS.gguf` **60.76 GiB** | The "go bigger" one. The card holds attention and the hot experts, the other experts live in RAM, and 10B active per token means the 61 GiB of weights cost very little per token. The card claims **0/465 refusals** and calls itself lossless. Apache 2.0, 262K native context, 48 layers of DeltaNet-MoE. Nothing in Strata's catalogue is unlocked and this large — this is the model Strata cannot give you. |
+
+All four are Apache 2.0. That is why the 70B Llama pick that used to sit here is gone: an abliterated Llama is up against Meta's own clause about circumventing usage restrictions, and there is no reason to accept that trade now that Qwen options cover the same ground. The caveat is kept below for the day you are offered a Llama or Gemma one — **this is not legal advice, and it is your call**, but it should be a decision rather than a surprise.
+
+Sizes are the hub's file listings; what landed on the drive is in the measured table in [models/MANIFEST.md](../models/MANIFEST.md). The four together are **124 GB**, and `hf` passes each through a staging copy first — staging sits under the AI root, not in `/tmp`, because `/tmp` here is a 45 GB tmpfs that cannot hold the 61 GB one at all. Budget the group's size twice on the drive while it runs.
+
+**Two is still the right number to keep per kind**, not five: one dense and one MoE of each modification. A third 27B adds nothing the first two do better, and the four above are chosen so the two kinds disagree with each other in method rather than in size.
 
 ### On quantisation level
 
-Be less aggressive here than with Flash-Next. A 125B MoE at Q2 still has enormous total capacity to draw on; a 27B dense model at Q2 is simply a damaged 27B model. **Q6_K is the floor for these, Q8_0 where it fits.** You have the memory — the whole point of the upgrade was to stop trading quality for fit.
+The floor moves with the kind, and the card decides for the dense ones:
 
-### Licence, stated plainly
+| Model | Floor here | Step up, and what it costs |
+|---|---|---|
+| dense 27B | Q4-class (~13–14 GiB) — chosen so weights plus KV sit fully in 16.3 GB and the model runs at card speed | Q6_K (20.9 / 20.6 GiB) for quality, and the price is that ~5 GiB of it is re-read from RAM every token |
+| MoE 35B-A3B | **Q8_0, no compromise** | Q6_K (27.2 GiB) only to save drive space, not to fit the card |
+| MoE 122B-A10B | IQ4_XS 60.76 GiB, which fits beside the platform | Q4_K_M 69.11 GiB or Q5_K_M 80.98 GiB — past that the platform's ~15 GB has to be paused with `ai-pause` / `--pause-cluster` |
 
-The Llama 3.3 acceptable use policy prohibits acting to *"intentionally circumvent or remove usage restrictions or other safety measures"*. An abliterated Llama is, on the face of it, exactly that. The Qwen and Mistral picks are Apache 2.0 with no equivalent clause, which is a real reason to prefer them if the distinction matters to you. This is not legal advice, and it is your call — but it should be a decision rather than a surprise.
+Importance-matrix quants (unsloth's `UD-`, bartowski's, anything with a published `.imatrix.gguf` beside it) are still the preference at equal file size.
 
 ## Running one
 
-```sh
-# Fetch (the exact filename comes from the repo's file list)
-hf download bartowski/Huihui-Qwen3.8-27B-abliterated-GGUF \
-    --include '*Q8_0_L*' --local-dir ~/ai/gguf
+Fetch all four at once — they are a manifest group, so the ledger records them and a re-run skips them:
 
-# Serve it on 8081, the llama.cpp port
-ops/switch.sh llamacpp ~/ai/gguf/<the-file>.gguf
+```sh
+./ubuntu/10-models.sh uncensored          # or ./models/download-models.sh uncensored
 ```
 
-`ops/switch.sh` stops Strata first and waits for the driver to release the VRAM. Starting llama.cpp by hand while a Strata pack is resident gives an out-of-memory error that reads like the model being too large.
+One at a time, if you are picking a different quant:
 
-For a 27B at Q8 on a 16 GB card, most of the model lives in RAM and the card holds what it can. That is expected and still comfortably usable; these are small models by this machine's standards.
+```sh
+hf download huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF \
+    --include '*UD-IQ4_XS*' --local-dir ~/ai/gguf
+```
+
+Then serve one on 8081, the llama.cpp port, one at a time:
+
+```sh
+# dense, sits fully in the card at 8K context
+ops/switch.sh llamacpp ~/ai/gguf/RVN-IQ4_XS.gguf
+
+# MoE, 35 GiB: the card holds attention and the hot experts, the rest is RAM
+ops/switch.sh llamacpp ~/ai/gguf/Huihui-Qwen3.6-35B-A3B-abliterated-ggml-model-Q8_0.gguf
+
+# MoE, 61 GiB: give it the context it is worth, and let the platform pause for it
+ops/switch.sh llamacpp --pause-cluster ~/ai/gguf/Qwen3.5-122B-A10B-Uncensored-HauhauCS-Aggressive-IQ4_XS.gguf
+```
+
+`ops/switch.sh` stops Strata first and waits for the driver to release the VRAM. Starting llama.cpp by hand while a Strata pack is resident gives an out-of-memory error that reads like the model being too large — on this machine it usually dies deep in a CUDA library instead of saying so.
+
+`switch.sh` takes the file and nothing else, so it gives the launcher's defaults: `--n-gpu-layers 999` and `--ctx-size 8192`. Those are the right shape for the dense pair. A longer window is worth more on the MoE ones, and it costs RAM rather than the card — for that, free the card through `switch.sh` and then start the launcher yourself with the extra args, since it passes its arguments through to `llama-server`:
+
+```sh
+ops/switch.sh none
+~/ai/apps/start-llama-server.sh Qwen3.5-122B-A10B-Uncensored-HauhauCS-Aggressive-IQ4_XS.gguf --ctx-size 32768
+```
+
+`~/ai/gguf` holds exactly one of these at a time in practice; switching is one `switch.sh` line and costs a reload, which for the 61 GB file is minutes of reading NVMe.
 
 ## Adding one to the gateway
 
-So that n8n, Open WebUI and the agent roles can reach it like any other model, add it to `model_list` in `server/k8s/11-litellm.yaml` beside the Strata entries:
+There is one entry, already in both files:
 
 ```yaml
 - model_name: uncensored
   litellm_params:
-    model: openai/llamacpp
+    model: openai/local
     api_base: http://llamacpp.platform.svc.cluster.local:8081/v1
-    api_key: "none"
+    api_key: "local"
+    timeout: 900
 ```
 
-The same entry has to go into `server/gitops/source/platform/templates/_helpers.tpl`, and the two must stay identical or Argo CD reads the difference as drift. See [gitops.md](gitops.md).
+**It is a gate, not a router.** llama.cpp serves one GGUF at a time, so `uncensored` answers with whichever unlocked model is loaded on 8081 — the same reason `brain` and `worker` both name the resident Strata pack. What the alias buys is separation: a role can ask for the unlocked slot without any prompt carrying a filename, and the aligned `checker`/`local` aliases can never be swapped for it by accident. If nothing unlocked is loaded, the alias is serving the 14B checker — check `ops/switch.sh status` before you point a role at it, which is the same habit the aligned aliases need.
+
+The entry is duplicated in `server/gitops/source/platform/templates/_helpers.tpl`, and the two have to stay identical or Argo CD reads the difference as drift — see [gitops.md](gitops.md).
 
 ## What to be careful about
 

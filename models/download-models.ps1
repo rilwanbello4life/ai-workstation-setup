@@ -14,7 +14,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('image', 'video', 'voice', 'text', 'all')]
+    [ValidateSet('image', 'video', 'voice', 'text', 'uncensored', 'all')]
     [string]$Group = 'image',
 
     [string]$AiRoot = $(if ($env:AI_ROOT) { $env:AI_ROOT } else { 'C:\AI' })
@@ -67,6 +67,10 @@ try {
         $dest = $fields[3].Trim()
 
         if ($Group -ne 'all' -and $Group -ne $g) { continue }
+        # 'uncensored' is opt-in and never comes with 'all'. It is ~124 GB of models
+        # that refuse nothing, and an unattended run is what a fresh machine does;
+        # the Windows drive has no room for it either. Name the group to fetch it.
+        if ($Group -eq 'all' -and $g -eq 'uncensored') { continue }
 
         $targetDir = Join-Path $AiRoot ($dest -replace '/', '\')
         New-Item -ItemType Directory -Path $targetDir -Force | Out-Null

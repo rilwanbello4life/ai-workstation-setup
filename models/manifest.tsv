@@ -2,6 +2,8 @@
 #
 # group	repo	file	destination (relative to the AI root: C:\AI or ~/ai)
 #
+# Groups: image, video, voice, text, uncensored, all.
+#
 # A file of "*" means download the whole repository into the destination.
 # Files are moved to the destination by basename, so repo-internal paths like
 # split_files/... do not end up nested under the ComfyUI model directories.
@@ -18,3 +20,14 @@ voice	hexgrad/Kokoro-82M	*	voice/kokoro
 voice	deepdml/faster-whisper-large-v3-turbo-ct2	*	voice/whisper
 
 text	bartowski/Qwen2.5-14B-Instruct-GGUF	Qwen2.5-14B-Instruct-Q4_K_M.gguf	gguf
+
+# The unlocked four - two abliterated, two uncensored. Never served by
+# default: they are fetched by their own group name, they stay out of the
+# agent roles until you point a role at the gateway's uncensored alias,
+# and they are not exposed to friends or the queue. See
+# reference/uncensored-models.md for what each one is and for the serving
+# command; the sizes are the card's, and the group is ~124 GB.
+uncensored	huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF	Huihui-Qwen3.8-27B-abliterated-UD-IQ4_XS.gguf	gguf
+uncensored	0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF	RVN-IQ4_XS.gguf	gguf
+uncensored	huihui-ai/Huihui-Qwen3.6-35B-A3B-abliterated-MTP-GGUF	Huihui-Qwen3.6-35B-A3B-abliterated-ggml-model-Q8_0.gguf	gguf
+uncensored	HauhauCS/Qwen3.5-122B-A10B-Uncensored-HauhauCS-Aggressive	Qwen3.5-122B-A10B-Uncensored-HauhauCS-Aggressive-IQ4_XS.gguf	gguf

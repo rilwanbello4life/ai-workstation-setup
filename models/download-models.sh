@@ -2,7 +2,7 @@
 # Download models listed in manifest.tsv into the local AI root.
 #
 # Usage:
-#   ./download-models.sh [image|video|voice|text|all] [ai-root]
+#   ./download-models.sh [image|video|voice|text|uncensored|all] [ai-root]
 #
 # Defaults to "image" and ~/ai. Already-present files are skipped, so
 # re-running is cheap and safe.
@@ -33,7 +33,19 @@ else
     exit 1
 fi
 
-STAGING="$(mktemp -d "${TMPDIR:-/tmp}/hfstage.XXXXXX")"
+# Staging is deliberately under the AI root rather than in /tmp. Two reasons,
+# both of which fail silently in shape and loudly in outcome:
+#
+#   1. /tmp is a tmpfs sized from RAM - 45 GB here. The 122B GGUF in the
+#      uncensored group is 61 GB, so a staged copy cannot exist there at all:
+#      hf writes until the filesystem refuses, and the entry reports as a
+#      failed download that reads like an unreachable repository.
+#   2. mv across filesystems is a copy. Staging beside the destination makes
+#      it a rename, which is what keeps a 61 GB file from being written twice.
+#
+# The cost of the same-filesystem choice is peak space: a file exists twice
+# briefly, so budget the group's size twice on the drive.
+STAGING="$(mktemp -d "$AI_ROOT/.hfstage.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 
 # A record of what has already been fetched, in the same tab-separated format
@@ -73,6 +85,7 @@ progress() {
     while IFS=$'\t' read -r g repo file dest; do
         [[ -z "${g// }" || "$g" == \#* ]] && continue
         [[ "$GROUP" == "all" || "$GROUP" == "$g" ]] || continue
+        [[ "$GROUP" == all && "$g" == uncensored ]] && continue
         id="$repo::$file"
         st="$(ledger_status "$id")"
         case "$st" in
@@ -98,6 +111,12 @@ failed=0
 while IFS=$'\t' read -r g repo file dest; do
     [[ -z "${g// }" || "$g" == \#* ]] && continue
     [[ "$GROUP" == "all" || "$GROUP" == "$g" ]] || continue
+    # `uncensored` is opt-in, never part of `all`. The group is ~124 GB of models
+    # that refuse nothing, and an unattended `all` run is exactly what an
+    # overnight or a fresh machine does - so a group that names what is fetched
+    # is the only safe reading of "everything". It also does not exist on the
+    # Windows side's drive, which is where `all` is normally run from.
+    [[ "$GROUP" == all && "$g" == uncensored ]] && continue
 
     target_dir="$AI_ROOT/$dest"
     mkdir -p "$target_dir"

@@ -85,6 +85,8 @@ The defaults are `--n-gpu-layers 999` (offload everything that fits), `--ctx-siz
 
 **Sizing rule on 16 GB of VRAM:** at Q4_K_M a dense model needs roughly `parameters × 0.6 GB`. Stay at or below 14B to keep it resident with room for context. Above that it spills to RAM and the speed advantage over Strata disappears.
 
+The same port carries the four unlocked GGUFs as well — the `uncensored` manifest group, fetched by group name and never with `all`. They land in the same `~/ai/gguf/`, and llama.cpp still holds one file at a time, so the gateway's `uncensored` alias is a gate onto whichever one is loaded. What each is, why these four for this machine, and the two rules that have to travel with them — no write-capable tools behind an unlocked model, and never behind a friends key — are in [uncensored-models.md](uncensored-models.md).
+
 ---
 
 ## LiteLLM — the gateway
@@ -104,6 +106,7 @@ These are names LiteLLM exposes, not models you install. They point at whatever 
 | `checker` | llama.cpp | Verifying the worker, with different weights |
 | `strata` | Strata, raw | Direct access |
 | `local` | llama.cpp, raw | Direct access |
+| `uncensored` | llama.cpp, whichever unlocked model is loaded | A role you chose to run unlocked — a gate, not a router |
 
 `brain` and `worker` are the **same resident model** at different reasoning efforts. Nothing reloads when you switch between them, which is the whole reason the roles are prompts rather than pods — the reasoning is in [agent-orchestration.md](agent-orchestration.md).
 
@@ -430,6 +433,34 @@ pi                   # start it
 ```
 
 That points Pi at whichever Strata pack is currently serving on 8080, so switching models with `strata launch --preset` needs no config change. Full configuration, including pointing it at LiteLLM instead for quota accounting, is in [ports.md](ports.md).
+
+---
+
+## opencode — terminal coding agent, with tools
+
+```bash
+strata connect opencode      # writes ~/.config/opencode/opencode.json
+opencode                     # the TUI
+opencode run "your task" < /dev/null
+```
+
+Same endpoint rule as Pi: it follows whatever is serving. Two behaviours are worth knowing before the first run bites you. **Its first start downloads one plug-in from npm**, so it needs internet once and can take over a minute. And **outside a terminal it waits for typing** unless you redirect stdin — `opencode run "task" < /dev/null` is the form for scripts, cron and ssh. Its system prompt and tools eat about 7.4K tokens of the window, which is what `strata connect` measured when it set the compaction buffer.
+
+---
+
+## OpenClaw — sessions and memory that survive a restart
+
+```bash
+strata connect openclaw      # writes ~/.openclaw/openclaw.json
+openclaw chat                # terminal UI
+openclaw agent --local --agent main --session-id demo --thinking low -m "your task"
+```
+
+Three facts decide whether it exists at all on a Linux box. **It will not install on the distro's Node**: the preinstall check wants Node 24.22.1+ or 26.12.1+, and below that npm prints nothing useful and installs an empty `0.0.1` placeholder — installed, answers nothing. [../ubuntu/12-terminal-agents.sh](../ubuntu/12-terminal-agents.sh) brings Node 26 into `~/.local/lib/node-v26` and links it at `~/.local/bin/node`, the directory PATH reads first, so the distro package is untouched and the shadow is yours. The shadow is also PATH-order, so a bare cron line or a systemd unit with no `Path=` line still sees Node 22.
+
+Second, **`logging.file` needs a path**: with none set, OpenClaw tries to append a day-named file in whatever directory it was called from and prints `log file append failed; records dropped` at every call. The script sets it to `~/.openclaw/logs/openclaw.log`. The `semantic vector embeddings unavailable` and SQLite-reclamation lines are its own note calling harmless.
+
+Third, **its notes and memory are written into a workspace folder** — the script puts one at `~/ai/agents/openclaw`, and keeping it there is what makes memory survive across sessions. `openclaw onboard --install-daemon` is the one thing the script deliberately does not do: a daemon is yours to ask for, not something an install should start.
 
 ---
 

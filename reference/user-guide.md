@@ -37,11 +37,12 @@ The models deliberately sit outside the cluster. The reasoning is in [server-arc
 | Component | What it is for | How you reach it |
 |---|---|---|
 | **Strata** | The main event. Serves huge sparse mixture-of-experts models by keeping hot experts in VRAM and the rest in RAM, which is why a 125B model runs on a 16 GB card | `strata launch --preset <name>`, API on `127.0.0.1:8080` |
-| **llama.cpp** | A second, independent runtime for small GGUF models. Exists so the agent layer can cross-check one model against another | `~/apps/start-llama-server.sh`, port `8081` |
+| **llama.cpp** | A second, independent runtime for GGUF models: the small checker, and — fetched by group name only, never with `all` — the four unlocked abliterated / uncensored ones behind the `uncensored` gateway alias ([uncensored-models.md](uncensored-models.md)) | `~/apps/start-llama-server.sh`, port `8081` |
 | **ComfyUI** | Image and video generation, node-graph style | `~/apps/start-comfyui.sh`, browser at `127.0.0.1:8188` |
 | **Voice server** | Speech-to-text and text-to-speech, OpenAI-compatible so existing client code works unchanged | `~/apps/start-voice.sh`, port `8100` |
 | **LM Studio Bionic** | Windows only. GUI chat and coding over the same kinds of model | Desktop app |
-| **Pi** | Minimal terminal coding agent. Points at any OpenAI-compatible endpoint, including your own | `strata connect pi`, then `pi` |
+| **opencode** | Terminal coding agent with tools and inline diffs, same endpoint rule | `strata connect opencode`, then `opencode` |
+| **OpenClaw** | The front-end that keeps sessions and memory across restarts; also a daemon and chat channels | `strata connect openclaw`, then `openclaw chat`. Needs Node 24.22.1+ or 26, which Ubuntu does not ship — [../ubuntu/12-terminal-agents.sh](../ubuntu/12-terminal-agents.sh) puts Node in `~/.local` |
 
 ### The platform
 

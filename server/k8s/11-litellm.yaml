@@ -230,6 +230,23 @@ data:
           api_key: "local"
           timeout: 300
 
+      # The unlocked slot: llama.cpp on 8081 pointed at one of the four abliterated
+      # / uncensored GGUFs. This is a gate, not a router - llama.cpp holds one file
+      # at a time, so the alias answers with whichever unlocked model switch.sh was
+      # last started with, and a role on this alias is a role you chose to run
+      # unlocked. The four are the `uncensored` manifest group; what each one is,
+      # and the serving line, are in reference/uncensored-models.md.
+      # Two rules from that page belong here rather than in prose: this alias is
+      # not in any friends key's model groups, and not in what the GPU queue on
+      # 4100 exposes. What a guest generates on your hardware is not your
+      # neighbour's problem to absorb.
+      - model_name: uncensored
+        litellm_params:
+          model: openai/local
+          api_base: http://llamacpp.platform.svc.cluster.local:8081/v1
+          api_key: "local"
+          timeout: 900
+
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY
       database_url: os.environ/DATABASE_URL
