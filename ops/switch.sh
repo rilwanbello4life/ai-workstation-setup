@@ -81,6 +81,12 @@ BASALT_BIN="$APPS/basalt/bin/basalt"
 BASALT_CONFIG="$APPS/basalt/basalt_config.json"
 BASALT_PACK_DIR="$AI_ROOT/basalt"
 
+# The settings helper beside this script. A start that Claude Code can speak
+# to ends by pointing its settings at what came up (ops/point-claude.sh);
+# a settings write must never fail a model start, so every call ends in
+# '|| true'.
+POINT_CLAUDE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/point-claude.sh"
+
 TARGET="${1:-status}"
 ARG="${2:-}"
 
@@ -306,6 +312,7 @@ strata)
     if gpu_holders | grep -qiE 'llama-server|ComfyUI|basalt'; then
         info "Something else still holds the card. ./switch.sh status shows what each of them costs."
     fi
+    "$POINT_CLAUDE" 8080 || true
     ;;
 
 llamacpp)
@@ -324,6 +331,7 @@ llamacpp)
     sleep 5
     if pgrep -f 'llama-server' >/dev/null 2>&1; then
         ok "Serving on http://127.0.0.1:8081/v1"
+        info "Claude Code is not pointed here - llama.cpp answers the OpenAI API only."
     else
         err "It did not stay up. Last lines:"
         tail -n 20 /tmp/llama-server.log | sed 's/^/    /'
@@ -369,6 +377,7 @@ basalt)
     if pgrep -f "$BASALT_BIN" >/dev/null 2>&1; then
         ok "Serving on http://127.0.0.1:8082/v1"
         info "Its stats page - the loading, the tok/s, where the experts ended up - is http://127.0.0.1:8082/"
+        "$POINT_CLAUDE" 8082 || true
     else
         err "It did not stay up. Last lines:"
         tail -n 20 /tmp/basalt.log | sed 's/^/    /'

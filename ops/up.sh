@@ -218,6 +218,10 @@ if [[ -n "$MODEL" ]]; then
     fi
 elif have strata && strata launch --status >/dev/null 2>&1; then
     ok "Strata is already serving."
+    # A boot that finds a pack serving is exactly the moment Claude Code gets
+    # started, so its settings get checked against the pack and the command
+    # gets printed - the same ending switch.sh gives a start it made.
+    "$OPS_DIR/point-claude.sh" || true
 else
     info "No model server is running. The card can hold more than one now, but"
     info "Strata claims all 16 GB of it by default - so start what you want,"

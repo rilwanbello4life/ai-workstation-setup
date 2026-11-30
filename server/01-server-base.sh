@@ -281,13 +281,16 @@ PAUSE_BIN=/usr/local/bin/ai-pause
 # which pack answers, numbered so the choice is one keystroke, with coder-iq1_m
 # as the default. A resume that restored the platform and left nothing serving
 # was half the job. Version 5 moves that default onto the NVFP4 pack, which is
-# now the kit's default pack.
-HELPERS_VERSION=5
+# now the kit's default pack. Version 6 ends that start the way the ops
+# scripts do: point Claude Code's settings at the pack that came up and print
+# the command that starts it (ops/point-claude.sh, baked in as this kit's
+# location at generation time - re-run --apply after moving the kit).
+HELPERS_VERSION=6
 
 write_helpers() {
     sudo tee "$PAUSE_BIN" >/dev/null <<'PAUSE_EOF'
 #!/usr/bin/env bash
-# helpers-version: 5
+# helpers-version: 6
 # Free the server platform's memory so a larger model - or a game - can have it.
 #
 #   ai-pause              scale platform workloads to zero, stop the model server
@@ -375,7 +378,7 @@ PAUSE_EOF
 
     sudo tee /usr/local/bin/ai-resume >/dev/null <<'RESUME_EOF'
 #!/usr/bin/env bash
-# helpers-version: 5
+# helpers-version: 6
 # Reverse ai-pause, restoring the replica counts it recorded.
 set -euo pipefail
 STATE=/var/lib/ai-pause
@@ -544,13 +547,23 @@ else
         sleep 5
     done
     [[ "$started" == yes ]] || echo "  $pick did not start; ./ops/switch.sh status says what the card has."
+    if [[ "$started" == yes ]]; then
+        # The same ending the ops scripts give a start: point Claude Code's
+        # settings at the pack that came up and print the command that
+        # starts it. The path is this kit's location at generation time -
+        # the placeholder is replaced below, the same bake-on-generate
+        # convention as every other path a helper carries - and a settings
+        # write never fails a resume.
+        [[ -x "__POINT_CLAUDE__" ]] && "__POINT_CLAUDE__" 8080 || true
+    fi
 fi
 RESUME_EOF
     sudo chmod +x /usr/local/bin/ai-resume
+    sudo sed -i "s|__POINT_CLAUDE__|$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/ops/point-claude.sh|g" /usr/local/bin/ai-resume
 
     sudo tee /usr/local/bin/ai-status >/dev/null <<'STATUS_EOF'
 #!/usr/bin/env bash
-# helpers-version: 5
+# helpers-version: 6
 # What is running, and what it is costing in memory and VRAM.
 set -uo pipefail
 

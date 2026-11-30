@@ -187,6 +187,12 @@ Files it writes: `~/.claude/settings.json`, `~/.config/opencode/opencode.json`,
 `--preset <name>` takes the address, key and model from a saved Strata preset
 instead of the running one.
 
+For Claude Code this is automated: `ops/switch.sh`, `ops/up.sh` and
+`ai-resume` run it after a model comes up — through `ops/point-claude.sh`,
+which verifies the result against the serving `/v1/models`, falls back to its
+own merge for Basalt, and prints the `claude` line below ready to copy.
+`./ops/point-claude.sh --check` reports drift without writing.
+
 ### Run them
 
 ```sh

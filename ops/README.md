@@ -80,6 +80,13 @@ To bring a model up in the same step:
 ./ops/switch.sh none                # free everything
 ```
 
+**Every Strata or Basalt start ends by pointing Claude Code at what came up.** A start runs `ops/point-claude.sh`: it asks the serving `/v1/models` for the model id and the context window — the server is the truth about both, not the preset name — updates `~/.claude/settings.json`, and prints `claude --allow-dangerously-skip-permissions` for you to copy. `up.sh` does the same when it finds a pack already serving, and `ai-resume` after it loads one. llama.cpp is deliberately left out: it answers the OpenAI API only, and Claude Code cannot read it. The helper on its own, any time:
+
+```sh
+./ops/point-claude.sh            # point at what is serving
+./ops/point-claude.sh --check    # report the drift, write nothing
+```
+
 **Why there is no "start all models" script.** 16 GB of VRAM holds one serious workload, and a Strata pack pins another 25–62 GB of system RAM on top. Starting a second does not fail cleanly: it either refuses somewhere deep in a CUDA library or makes the desktop unusable while the kernel pages. So the operation that is actually useful is "stop whatever is running, then start this one", and that is all `switch.sh` does. It waits for the driver to release the memory before starting the next one, which is the step people skip by hand and then misread the resulting failure as an out-of-memory bug.
 
 For the largest packs, give it the platform's memory too:
