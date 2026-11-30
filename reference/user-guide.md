@@ -4,6 +4,8 @@ Everything else in this kit tells you how to *build* the machine. This page is a
 
 Two companions. [using-the-stack.md](using-the-stack.md) goes component by component — how to run each one, what to do the first time you open it, and the gotchas. And if you want to know where you are in the build rather than how to use it, run [`../status.sh`](../status.sh).
 
+If you want the commands and absolute paths as one page to copy from rather than prose to read, [cheatsheet.md](cheatsheet.md) has them, including the `strata connect` recipes for the coding agents against either engine.
+
 ## The mental model
 
 One box, two operating systems, on two separate drives. They share no filesystem and no settings — only hardware.
@@ -86,8 +88,8 @@ Every one of these is a small script in `/usr/local/bin`, written by the setup p
 ### Starting work
 
 ```bash
-ai-status                      # what is already running
-strata launch --preset iq3_s   # bring up a model
+ai-status                               # what is already running
+strata launch --preset nvfp4-nvfp4      # bring up a model
 ```
 
 Expect the machine to be unresponsive for one to three minutes the first time a large pack loads. It is reading tens of gigabytes into RAM and pinning it.

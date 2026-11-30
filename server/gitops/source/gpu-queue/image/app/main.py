@@ -26,13 +26,14 @@ import time
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 
 from .config import settings
 from .gpu import gpu
 from .jobs import batch_worker
 from .scheduler import Ticket, scheduler
 from .store import Profile, store
+from .ui import PAGE
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -457,3 +458,24 @@ async def resume(authorization: str = Header(None)):
 @app.get("/healthz")
 async def healthz():
     return {"ok": True, "store": store.ready, "gpu": gpu.snapshot()["available"]}
+
+
+# ---------------------------------------------------------------------------
+# The front door.
+#
+# Opened at the bare address, FastAPI answers its 404 - {"detail": "Not
+# Found"} - which is the service being up and reads like a fault. A browser
+# that lands here has nothing to click, and the paths it would have to
+# guess are a row of ports. So '/' serves the console instead: the
+# scheduler's own snapshot, the job table as the store reads it, and the
+# model list as LiteLLM reports it for the key that was typed into the page.
+#
+# The page lives in .ui rather than here for one reason: its fetches have to
+# happen in the browser, because that is where the key lives, and a page of
+# that size does not belong in the middle of the request path. Nothing here
+# is a second source of truth - every panel draws the same JSON 'queue
+# status' reads.
+
+@app.get("/")
+async def index():
+    return HTMLResponse(PAGE)

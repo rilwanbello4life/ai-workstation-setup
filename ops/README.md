@@ -20,14 +20,21 @@ r1wc                    # from anywhere, thereafter
 
 One page listing every service in the stack with its live state, grouped into models, platform, access, games and maintenance. Pick a number and you get five choices for that entry: read its documentation, start it, stop it, open its interface, or go back.
 
+The five model servers are **one row** on that page — what answers is a single decision, and the models themselves are a list of their own. Its number opens that list: every Strata pack, every GGUF on disk, every `.basalt` pack, every image checkpoint and every voice model in one screen, each with the hint that tells them apart (a pack's quant, context and expert cost; a GGUF's or a `.basalt` pack's quant and size; an image file's type and size). Pick a number there and that model starts. Typing `models` reaches the same screen.
+
+Basalt is wired in but never assumed: [`../ubuntu/14-basalt.sh`](../ubuntu/14-basalt.sh) installs it, and it reads its own `.basalt` packs rather than the GGUFs or Strata packs above, so its rows in that list are a list of their own — a `.basalt` file is read by no other engine here, and a GGUF by none of it. Once installed it behaves like the others: one row, its own port (8082), `r1wc start basalt`, `r1wc docs basalt`, and `ops/switch.sh basalt <pack>` underneath. Before that phase runs it reports as stopped rather than offering a row that cannot start.
+
+What the console's GPU rule does *not* buy for it is the pair, and the reason is not the card. Basalt's limit is RAM: the default pack is 67 GB and the engine maps it, while a Strata pack pins 25–62 GB of system RAM beside it and this box has 89 GB. So the answer is a stop — `--stop-others`, or `--pause-cluster` for the platform's ~15 GB — and Strata's `--vram-reserve-mib` is the wrong knob for it, because that moves memory between the two halves of one card while this pair is short of a different resource.
+
 It implements almost nothing itself. Each action runs the command you would have run by hand — `ops/switch.sh`, `systemctl`, `kubectl`, `ai-pause`, `platform-backup` — and the documentation for each entry names that command. So there is one implementation of every operation, and the console is a way of finding it rather than a second copy that can drift.
 
-The one piece of real logic is the GPU rule. Entries marked `[gpu]` are started through `switch.sh`, which stops the workload of that same kind and waits for the driver to release the memory that one took; the others stay up, because the card is shared and Strata's `--vram-reserve-mib` is what leaves room in it. Entries without that marker skip all of it, because they genuinely coexist — the voice server runs happily beside a 60 GB pack, since Whisper and Kokoro are both on the CPU.
+The one piece of real logic is the GPU rule. Entries marked `[gpu]` are started through `switch.sh`, which stops the workload of that same kind and waits for the driver to release the memory that one took; the others stay up, because the card is shared — a pack claims it by default, and `--vram-reserve-mib` is the knob that asks for room in it. Entries without that marker skip all of it, because they genuinely coexist — the voice server runs happily beside a 60 GB pack, since Whisper and Kokoro are both on the CPU.
 
 Non-interactively, for scripts or when you know what you want:
 
 ```sh
 r1wc status             # every entry's state, one line each
+r1wc models             # every model on every server, one list, quality hints
 r1wc docs postgres      # just the documentation
 r1wc start strata iq2_xs
 r1wc stop comfyui
@@ -54,12 +61,12 @@ It exists for the cases where that is not enough:
 
 - **A leftover `ai-pause`.** This is the one that will catch you. `ai-pause` records the replica counts in `/var/lib/ai-pause` and scales everything to zero. That directory survives a reboot, so if you paused to free memory and then shut down, the cluster comes back up healthy and completely empty, with nothing on screen explaining why. `up.sh` notices and runs `ai-resume`.
 - **Timing.** k3s takes 30–60 seconds after boot to answer. Anything you run before then fails in a way that looks like breakage rather than impatience.
-- **Model servers.** Strata, llama.cpp and ComfyUI have no systemd units, deliberately — see below. `up.sh` tells you nothing is loaded rather than guessing.
+- **Model servers.** Strata, llama.cpp, Basalt and ComfyUI have no *enabled* unit, deliberately — which one answers is a decision a boot cannot make for you, so `up.sh` tells you nothing is loaded rather than guessing. The one unit that does get involved is transient and starts only when you ask: `switch.sh` and `up.sh` run a Strata launch inside `systemd-run --user --collect --slice=user.slice`, because a pack that inherits the terminal's own scope dies when the editor closes. It is never enabled, it holds nothing at boot, and it ends itself the moment the engine stops answering.
 
 To bring a model up in the same step:
 
 ```sh
-./ops/up.sh --model coder-iq1_m
+./ops/up.sh --model nvfp4-nvfp4
 ```
 
 ## Switching models
@@ -69,6 +76,7 @@ To bring a model up in the same step:
 ./ops/switch.sh strata gyro-s
 ./ops/switch.sh llamacpp Qwen2.5-14B-Instruct-Q4_K_M.gguf
 ./ops/switch.sh comfyui
+./ops/switch.sh basalt Qwen3.8-FN-UD-IQ1_M.basalt   # the second engine's own packs
 ./ops/switch.sh none                # free everything
 ```
 
@@ -105,4 +113,4 @@ Not required — systemd stops everything on its own — but it adds two things 
 | Game servers | `games` |
 | Deploy a change | `gitops` |
 
-Where everything lives on disk: [../reference/filesystem-map.md](../reference/filesystem-map.md). What listens on which port: [../reference/ports.md](../reference/ports.md). When something is broken: [../reference/troubleshooting.md](../reference/troubleshooting.md).
+Where everything lives on disk: [../reference/filesystem-map.md](../reference/filesystem-map.md). What listens on which port: [../reference/ports.md](../reference/ports.md). Every command and every absolute path on one copy-from page, including the connect recipes for the coding agents: [../reference/cheatsheet.md](../reference/cheatsheet.md). When something is broken: [../reference/troubleshooting.md](../reference/troubleshooting.md).

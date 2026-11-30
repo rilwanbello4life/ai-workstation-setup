@@ -1,0 +1,21 @@
+# Values for the postgres chart.
+#
+# These defaults reproduce what server/03-platform.sh applies today.
+
+namespace: platform
+
+postgres:
+  image: postgres:16-alpine
+  # Tuned down from the defaults. Postgres sizes itself for a dedicated host;
+  # here it is one tenant among several and must not expand into memory the
+  # model server needs.
+  sharedBuffers: 512MB
+  effectiveCacheSize: 1536MB
+  maxConnections: 100
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 250m
+    limits:
+      memory: 2Gi
+      cpu: "2"

@@ -346,6 +346,18 @@ fix_references() {
         ok "    rewrote $(short "$f")"
     fi
 
+    # The system-level copy server/01-server-base.sh promotes to carries the
+    # same paths and is root-owned, so this script cannot rewrite it. Leaving
+    # it is not harmless: the unit's ExecStart now names a directory that is
+    # gone, systemd fails at EXEC, and Restart=on-failure retries every few
+    # seconds forever - a status=203/EXEC loop and a restart counter in the
+    # thousands, none of which mentions the move.
+    f=/etc/systemd/system/voice-server.service
+    if [[ -f "$f" ]] && ! grep -q "ExecStart=$NEW_APPS/voice/" "$f"; then
+        warn "The system-level voice-server unit still names the old paths: $(grep -m1 -o 'ExecStart=[^ ]*' "$f")."
+        todo "  ./server/01-server-base.sh --apply rewrites it from the current APPS."
+    fi
+
     # The venvs themselves.
     relocate_venv "$NEW_APPS/ComfyUI/.venv" "$old_apps" "$NEW_APPS"
     relocate_venv "$NEW_APPS/voice/.venv"   "$old_apps" "$NEW_APPS"

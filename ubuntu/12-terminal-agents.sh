@@ -187,7 +187,7 @@ cat <<EOF
   openclaw chat                           the terminal UI
 
   Both follow whatever Strata is serving, so a pack switch is one command and
-  no config edit:  strata launch --preset qwen-q2_0
+  no config edit:  strata launch --preset nvfp4-nvfp4
   The pack's own token limits are what the agents were given; if you switch to
   a pack with a different window, re-run this script (or just strata connect)
   so the two agree again.

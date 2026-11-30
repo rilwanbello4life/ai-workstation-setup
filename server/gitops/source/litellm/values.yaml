@@ -1,0 +1,24 @@
+# Values for the litellm chart.
+#
+# These defaults reproduce what server/03-platform.sh applies today.
+
+namespace: platform
+
+litellm:
+  image: ghcr.io/berriai/litellm:main-stable
+  resources:
+    requests:
+      memory: 384Mi
+      cpu: 100m
+    limits:
+      memory: 1Gi
+      cpu: "2"
+  # Strata's hybrid mode holds roughly 1.5 GB of KV cache per parallel slot at
+  # 32K context, and a 16 GB card supports about two slots at that length.
+  #
+  # Note what this setting does and does not do: beyond this number LiteLLM
+  # REJECTS with a 429. It does not hold the request. Queueing is the job of
+  # the gpu-queue service in front of it, which is why this can stay low.
+  maxParallelRequests: 4
+  requestTimeout: 900
+  spendLogsRetention: "30d"

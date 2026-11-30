@@ -160,15 +160,15 @@ Sizes below are **measured on this machine** with `du -sh`, not catalogue downlo
 | Pack | Params | On disk | Experts in RAM | Top-1 vs Q8_0 | Runs | What to expect |
 |---|---|---:|---:|---:|---|---|
 | **`unsloth/UD-Q4_K_XL`** | 125B / 6B active | 104 GB | 78 GB | **93.1%** | after `ai-pause`, 1 GB margin | The quality ceiling of anything you can execute. The margin is genuinely thin — it will load some days and not others depending on what else the kernel is holding. A deliberate "stop everything and think hard" mode. |
-| **`nvfp4/NVFP4`** | 125B / 6B active | 120 GB | 70 GB | not published | after `ai-pause`, 9 GB margin | The only pack built for your card's FP4 tensor cores. A comfortable margin, unlike the one above, so this is the realistic paused-mode default. |
+| **`nvfp4/NVFP4`** | 125B / 6B active | 120 GB | 70 GB | not published | after `ai-pause`, 9 GB margin | The only pack built for your card's FP4 tensor cores. A comfortable margin, unlike the one above. This is the default pack. |
 | **`unsloth/UD-IQ4_XS`** | 125B / 6B active | 88 GB | 62 GB | 88.9% | cluster up, 2 GB margin | The best quality that runs while the platform is up. Measure it once before relying on it; 2 GB is inside the noise. |
-| **`qwen/IQ3_S`** | 125B / 6B active | 78 GB | 50 GB | 87.7% | cluster up, comfortable | **The day-to-day default.** 1.2 points behind UD-IQ4_XS for 12 GB less memory and real headroom. ~53 tok/s, slower on four DIMMs. |
-| **`qwen/IQ2_XS`** | 125B / 6B active | 64 GB | ~45.5 GB | — | cluster up, comfortable | **Kept for speed, not quality.** 79 tok/s against IQ3_S's 53 — back on the drive deliberately, for answers at roughly the rate the default needs to buy a third of its points. |
+| **`qwen/IQ3_S`** | 125B / 6B active | 78 GB | 50 GB | 87.7% | cluster up, comfortable | **The comfortable cluster-up option.** 1.2 points behind UD-IQ4_XS for 12 GB less memory and real headroom. ~53 tok/s, slower on four DIMMs. |
+| **`qwen/IQ2_XS`** | 125B / 6B active | 64 GB | ~45.5 GB | — | cluster up, comfortable | **Kept for speed, not quality.** 79 tok/s against IQ3_S's 53 — back on the drive deliberately, for answers at roughly the rate IQ3_S needs to buy a third of its points. |
 | **`qwen/Q2_0`** | 125B / 6B active | 62 GB | ~44 GB | 80.6% | cluster up, comfortable | **94 tok/s — the fastest thing this machine can run.** Also the cliff: perplexity 4.475 against the 4.052 reference, ~10% worse while everything above sits within 2%. A speed keep with the price visible, never a default. |
 | **`coder/IQ1_M`** | 125B coder fine-tune | ~75 GB | 23 GB | n/a | always | The coding instrument, ~55 tok/s. IQ1 is not a compromise here: it is a different model trained for one job, and deliberately weak outside code and English. |
 | **`qwen36/Q8_0`** | 35B / 3B active | 37 GB | ~10 GB | closest to the full 35B | always | A different base model, not a smaller Flash-Next. Apache 2.0, accepts video, light enough to run beside other work. For when the 125B is overkill. |
 
-Eight packs: the rows sum to about **628 GB**, the drive carries about **575 GB** of it — the shared table above is one file counted three times. That is a quality ceiling, a hardware-native option, a working best, a comfortable default, a coder, a lightweight generalist, and a fast pair (IQ2_XS, Q2_0) kept for tok/s rather than scores.
+Eight packs: the rows sum to about **628 GB**, the drive carries about **575 GB** of it — the shared table above is one file counted three times. That is a quality ceiling, a hardware-native default, a working best, a comfortable cluster-up option, a coder, a lightweight generalist, and a fast pair (IQ2_XS, Q2_0) kept for tok/s rather than scores.
 
 **On the margins.** Those figures of 9 GB, 2 GB and 1 GB are the difference between a pack's experts and your available RAM, and they are the numbers on this page most worth distrusting — expert sizes are published approximations, not measurements of your install. A 9 GB margin is safe. A 2 GB margin is probably fine. A 1 GB margin is a coin toss, and the failure mode is the OOM killer choosing a victim somewhere else, usually Postgres.
 
@@ -261,7 +261,7 @@ Swift is the only one of these in the `Documents/Strata` store, and its second s
 
 ## Tier A — modest, and fits with everything running
 
-This is what the setup script installs by default. Every pack here loads with the server platform up, without `ai-pause`.
+This is the conservative set. Every pack here loads with the server platform up, without `ai-pause`.
 
 | Pack | Command | Download | On disk | Speed | Why |
 |---|---|---:|---:|---|---|
@@ -302,7 +302,7 @@ Q2_0 and IQ2_XS used to belong here, as packs that would start on 32 GB but stre
 
 **IQ2_XS is the recommended default at 64 GB** — Strata's own pick at that tier, the balance point between Q2_0's speed and IQ3's quality, and the largest pack that coexists with the server platform. Those three things landing on the same answer is the reason it is the default rather than a compromise.
 
-At 96 GB the constraint moves off it entirely and the sensible default becomes **IQ3_S**, with IQ2_XS kept for when you want the speed.
+At 96 GB the constraint moves off it entirely. The default pack is now **NVFP4** (tier G); **IQ3_S** is the best that loads with the cluster up, and IQ2_XS is kept for when you want the speed.
 
 ## Tier E — the top of the Flash-Next line
 
@@ -312,7 +312,7 @@ At 96 GB the constraint moves off it entirely and the sensible default becomes *
 
 IQ3_S matches the full model on the published tests. At 53 tok/s it is the slowest of the line, and on four DIMMs slower still.
 
-Which tier it belongs to depends entirely on how the memory was fitted. **At 64 GB** its 60 GB leaves nothing for the platform, so it needs `ai-pause --cluster` and is a deliberate "stop everything and think hard" mode. **At 96 GB** it loads with the cluster running and is simply the best default available.
+Which tier it belongs to depends entirely on how the memory was fitted. **At 64 GB** its 60 GB leaves nothing for the platform, so it needs `ai-pause --cluster` and is a deliberate "stop everything and think hard" mode. **At 96 GB** it loads with the cluster running, and is the best option that needs no pause.
 
 ## Tier F — only at 96 GB
 
@@ -405,13 +405,15 @@ strata launch --preset coder                        # switch
 
 The setup scripts save a preset per installed model, so switching is one command. Presets capture context size, parallel slots, vision and access settings alongside the model.
 
+**`ops/switch.sh strata unsloth-ud-q4_k_xl` does the tier-G preparation itself** — it stops every workload and pauses the cluster before starting the pack, because its ~78 GB of experts do not fit while the platform's ~15 GB is resident. Measured on this box (2026-11-23): started with the cluster up, the engine came 4–9 GiB short of its arena on every attempt, fell back to reading experts from the file, and died in the verify warm-up each time. The `ai-pause` column in the tier tables is what the switch now does for you; `ai-resume` undoes it. The pack list this applies to is one table in [`../ubuntu/common.sh`](../ubuntu/common.sh) (`strata_pack_needs_machine`).
+
 Launching a different model while one serves prompts *"Restart the model with these settings?"*, or refuses under `--no-tui` until you add `--restart`. You can run two at once on different `--port` values, but on 16 GB of VRAM two large models will not fit together.
 
 ## Disk footprint
 
 | Plan | Download |
 |---|---:|
-| Tier A only — the default | ~150 GB |
+| Tier A only | ~150 GB |
 | Tier A + B | ~275 GB |
 | Tier A + B + C | ~417 GB |
 | Everything through Tier E (post-upgrade) | ~673 GB |

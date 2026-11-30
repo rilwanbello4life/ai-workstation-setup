@@ -2,7 +2,7 @@
 # Bring the machine back to a working state after a reboot.
 #
 #   ./up.sh                        verify everything, resume a leftover pause
-#   ./up.sh --model coder-iq1_m    and load that Strata preset
+#   ./up.sh --model nvfp4-nvfp4    and load that Strata preset
 #   ./up.sh --wait 180             allow longer for a slow first boot
 #
 # Most of what this touches is a systemd unit that is already enabled, so the
@@ -20,9 +20,11 @@
 #   3. The model servers. None of them gets a unit: which one answers is a
 #      decision a boot cannot make for you, and only Strata is started here,
 #      and only when --model names a pack by hand. llama.cpp and ComfyUI stay
-#      off boot on purpose even though the card can now hold them beside a
-#      pack - they are ops/switch.sh's to start when you want them, not
-#      something that wakes up at 06:00 and quietly eats the reserve.
+#      off boot on purpose - llama.cpp and ComfyUI can sit beside a pack now,
+#      Basalt cannot even try (its limit is RAM, and 89 GB holds one of the
+#      two), and none of them is something that should wake up at 06:00 and
+#      quietly take the card. They are ops/switch.sh's to start when you want
+#      them.
 #
 # Safe to run at any time, as often as you like. It starts nothing that is
 # already running.
@@ -40,12 +42,16 @@ while (( $# )); do
         --model)   MODEL="${2:?--model needs a preset name}"; shift 2 ;;
         --model=*) MODEL="${1#*=}"; shift ;;
         --wait)    WAIT_SECS="${2:?--wait needs seconds}"; shift 2 ;;
-        -h|--help) sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "Unknown option: $1 (try --help)" ;;
     esac
 done
 
 [[ "$(uname -s)" == "Linux" ]] || die "This is for the Ubuntu side, not $(uname -s)."
+
+# The scripts beside this one. up.sh delegates a model start to switch.sh
+# below, so that a start has one implementation.
+OPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 problems=0
 
@@ -83,19 +89,27 @@ check_unit gitops-watch.path           "GitOps file watch"
 check_unit cpu-performance.service     "CPU governor"
 check_unit nvidia-persistenced.service "NVIDIA persistence daemon"
 
-for unit in voice-server.service open-webui.service; do
-    if systemctl --user list-unit-files "$unit" >/dev/null 2>&1 && \
-       systemctl --user cat "$unit" >/dev/null 2>&1; then
-        if systemctl --user is-active --quiet "$unit"; then
-            ok "${unit%.service} (user unit)"
-        else
-            warn "${unit%.service} not running - starting it."
-            systemctl --user start "$unit" 2>/dev/null \
-                && ok "${unit%.service} started." \
-                || warn "Could not start ${unit%.service}: systemctl --user status $unit"
-        fi
-    fi
-done
+# Voice and Open WebUI are the two phases 8 installs at the *user* level that
+# a later phase is meant to supersede: server/01-server-base.sh promotes voice
+# to a system service, and server/03-platform.sh hands Open WebUI to the
+# cluster. Neither supersession is visible from the unit file alone, and a
+# retired unit can still be running - `disable` only drops the login symlink,
+# it does not stop the process - so this asks which owner holds the port rather
+# than whether a file exists. Starting a superseded unit here is what brought
+# one back to life every run, and with Restart=on-failure over a path a later
+# move deleted, that loop is tens of thousands of journal lines.
+if systemctl is-active --quiet voice-server.service 2>/dev/null; then
+    ok "voice-server (system service)"
+elif systemctl --user is-active --quiet voice-server.service 2>/dev/null; then
+    ok "voice-server (user unit; ./server/01-server-base.sh --apply promotes it)"
+else
+    warn "voice-server is not running on 8100."
+fi
+
+if systemctl --user is-active --quiet open-webui.service 2>/dev/null; then
+    warn "Open WebUI is answering from the host as well as the cluster. Stopping the host copy."
+    systemctl --user stop open-webui.service 2>/dev/null || true
+fi
 
 # ---------------------------------------------------------------------------
 if ! have kubectl || ! systemctl list-unit-files k3s.service >/dev/null 2>&1; then
@@ -187,11 +201,15 @@ if [[ -n "$MODEL" ]]; then
     have strata || die "strata is not installed. Run ubuntu/07-strata.sh --install."
     info "Launching Strata preset '$MODEL'."
     info "Expect the machine to be sluggish for 1-3 minutes while it loads."
-    # The engine settings for this card (ubuntu/common.sh) go on the command
-    # line as well as into the preset, so the pack that boots is the pack that
-    # was sized for 16 GB even when the preset was saved before this existed.
-    strata_args_for "$MODEL"
-    if strata launch --preset "$MODEL" --yes --no-tui "${STRATA_ARGS[@]}"; then
+    # A model start has one implementation: switch.sh. It stops the incumbent,
+    # applies whatever preparation the pack needs (the tier-G packs stop
+    # everything and pause the cluster on their own - ubuntu/common.sh:
+    # strata_pack_needs_machine), and carries the engine settings for this
+    # card, so a boot-time start and a mid-day switch cannot drift apart.
+    # The pause above was just undone because a boot should not come back to
+    # a paused platform; a pack that needs the machine pauses it again here,
+    # and switch.sh says so and how to undo it.
+    if "$OPS_DIR/switch.sh" strata "$MODEL"; then
         ok "Strata is serving on http://127.0.0.1:8080/v1"
     else
         err "Strata failed to launch. Check the preset name:"
@@ -201,11 +219,12 @@ if [[ -n "$MODEL" ]]; then
 elif have strata && strata launch --status >/dev/null 2>&1; then
     ok "Strata is already serving."
 else
-    info "No model server is running. The card can hold more than one now -"
-    info "Strata keeps 2 GiB of its 16 GB free for the others - so start what"
-    info "you want, and read 'switch.sh status' for what the card has left:"
+    info "No model server is running. The card can hold more than one now, but"
+    info "Strata claims all 16 GB of it by default - so start what you want,"
+    info "and read 'switch.sh status' for what the card has left:"
     info "    ./ops/switch.sh strata <preset>     the big MoE packs"
     info "    ./ops/switch.sh llamacpp <file>     a small fast GGUF"
+    info "    ./ops/switch.sh basalt <pack>       the second engine, its own packs"
     info "    ./ops/switch.sh comfyui             image and video"
 fi
 

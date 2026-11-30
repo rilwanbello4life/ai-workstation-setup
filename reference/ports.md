@@ -14,13 +14,14 @@ For routine access from a phone or laptop, see [remote-access.md](remote-access.
 |---|---|---|---|
 | **Strata** | 8080 | `http://127.0.0.1:8080/v1` | OpenAI + Anthropic |
 | **llama.cpp server** | 8081 | `http://127.0.0.1:8081/v1` | OpenAI |
+| **Basalt** (optional) | 8082 | `http://127.0.0.1:8082/v1` | OpenAI + Anthropic |
 | **LM Studio** | 1234 | `http://127.0.0.1:1234/v1` | OpenAI |
 | **Voice server** | 8100 | `http://127.0.0.1:8100/v1` | OpenAI audio endpoints |
 | **ComfyUI** | 8188 | web UI + `/prompt` | its own JSON graph API |
 | **Open WebUI** (optional) | 3000 | web UI | front-end for the others |
 | **Ollama** (if installed) | 11434 | `http://127.0.0.1:11434/v1` | OpenAI |
 
-Open WebUI defaults to **8080**, which collides with Strata, so always start it with `--port 3000`.
+Open WebUI defaults to **8080**, which collides with Strata, so always start it with `--port 3000`. Basalt defaults to **8080** for the same reason — it is a second engine over the same card — so [`../ubuntu/14-basalt.sh`](../ubuntu/14-basalt.sh) writes **8082** into its config instead of leaving the collision to be discovered as a service that will not bind.
 
 ### Server platform — Ubuntu only
 
@@ -63,8 +64,9 @@ Nothing listens on these yet. They are written down so that a later phase does n
 | Minecraft | 25565 | TCP |
 | Minecraft RCON | 25575 | TCP, ClusterIP only |
 | Valheim | 2456–2457 | UDP |
+| Monopoly (web) | 8123 | TCP, HTTP |
 
-These use `LoadBalancer` services, so k3s binds them on the host rather than on loopback. The firewall from `01-server-base.sh` denies inbound on everything except `tailscale0`, so in practice they are reachable by your tailnet and not from the internet.
+The Minecraft and Valheim servers use `LoadBalancer` services, so k3s binds them on the host rather than on loopback. Monopoly is not a pod: `monopoly.service` is a systemd user unit running `save.py` in `~/Projects/monopoly-ng`, which binds every interface and starts at boot through lingering. The firewall from `01-server-base.sh` denies inbound on everything except `tailscale0`, so in practice all of these are reachable by your tailnet and not from the internet.
 
 ### Internal names
 
@@ -128,16 +130,16 @@ Add a custom OpenAI-compatible endpoint in settings pointing at `http://127.0.0.
 
 ## What can run at the same time
 
-16 GB of VRAM does not stretch far, but it is no longer one workload's to keep. Strata starts with `--vram-reserve-mib 2048` (`ubuntu/common.sh`, `STRATA_ENGINE_ARGS`), which is what hands 2 GiB of the card back to whatever else is up rather than taking all 16 GB and locking out the rest.
+16 GB of VRAM does not stretch far, but it is no longer one workload's to keep. Strata starts with `--vram-reserve-mib 0` (`ubuntu/common.sh`, `STRATA_ENGINE_ARGS`), so a pack claims all 16 GB and whatever else is up gets what is left over — the card decides, not a reservation, and a workload that does not fit fails in its loader rather than being declined first.
 
 | Combination | Works? |
 |---|---|
 | Strata + voice server (Whisper on CPU) | yes |
 | Strata + Kokoro speech | yes, Kokoro is CPU-only |
 | Strata + the server platform | yes, up to the IQ2_XS pack |
-| Strata + a small GGUF on llama.cpp | yes — the GGUF has to fit the room Strata was started with, 2 GiB by default |
+| Strata + a small GGUF on llama.cpp | yes — the GGUF has to fit what the pack left unclaimed, and at the shipped reserve of none that is the card's own leftover, not a promised room |
 | Strata + the 9 GB `checker` GGUF | **no on this card.** A 9 GB GGUF and its KV leave less than Strata's own floor, so no reserve value makes the pair fit; it is a 32 GB card's pair |
-| Strata + ComfyUI image generation | only if its working set fits the room Strata leaves — at the shipped 2 GiB it does not; raise `--vram-reserve-mib` on that Strata start, or stop the language models first |
+| Strata + ComfyUI image generation | only if its working set fits what the pack left unclaimed — at the shipped reserve of none it does not; raise `--vram-reserve-mib` on that Strata start, or stop the language models first |
 | ComfyUI + voice server | yes, if Whisper is on CPU |
 | Strata + a game server | yes for one light server, at ~4 GB |
 | Strata + gaming | no, and RAM is the limit before VRAM is |
@@ -146,7 +148,7 @@ Strata pins 25–40 GB of system RAM depending on the pack. Expect the desktop t
 
 Two answers on two ports are a thing you can ask for now, and that is what lets a task be handed between models rather than carried between them by hand: 8080 and 8081 are both OpenAI-compatible, so LiteLLM, n8n and Open WebUI can be pointed at either while both are up. What decides is arithmetic, not policy — `--vram-reserve-mib` says how much of the card Strata never claims, and everything else has to live in that. `--kv-resident 32768` is what makes the room affordable at all: a 131072-token session costs about 1.9 GB of VRAM with the whole KV pool on the card against roughly 0.75 GB streamed, and a bigger resident KV window buys back expert slots rather than conversation memory.
 
-The reserve is a per-start choice for exactly that reason — `STRATA_VRAM_RESERVE_MIB=8192` in front of a `switch.sh strata` start hands back 8 GiB instead of 2, and what Strata gives up in exchange is its hot-expert cache, so its tokens come slower afterwards. Pay the room when a second workload is genuinely up, not on every start.
+The reserve is a per-start choice for exactly that reason — `STRATA_VRAM_RESERVE_MIB=6144` in front of a `switch.sh strata` start hands back 6 GiB instead of the none this kit asks for by default, and what Strata gives up in exchange is its hot-expert cache, so its tokens come slower afterwards. Pay the room when a second workload is genuinely up, not on every start.
 
 Some pairs are not this card's, at any reserve. The `checker` the agent layer wants is a 9 GB `Qwen2.5-14B-Instruct-Q4_K_M` parked beside a pack ([agent-orchestration.md](agent-orchestration.md) prices that trade at Strata running on roughly 5 GB of hot-expert room instead of 14). With the GGUF and its KV resident, what is left of 16.3 GB is under what Strata needs before a single expert is placed — its slotted base, prompt buffers and a streamed session come to about 7 GB on the engine's own fit math (`vram_fit.py` inside the Strata bundle, worked through in the comment above `STRATA_ENGINE_ARGS` in `ubuntu/common.sh`). So on this box a checker is a smaller GGUF in the room you left, or the 14B run while no pack is resident, or pointing the alias at the worker and accepting errors that correlate. That pair belongs to the 32 GB card it was written for.
 

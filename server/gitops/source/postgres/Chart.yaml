@@ -1,0 +1,22 @@
+apiVersion: v2
+name: postgres
+description: |
+  The one database server behind LiteLLM, n8n, the agent prompt store and the
+  GPU queue's user profiles and job table.
+
+  A faithful port of server/k8s/10-postgres.yaml, for the same reason every
+  chart here is a port: adopting it into Argo CD has to be a no-op against a
+  cluster that server/03-platform.sh already built. Change behaviour in a
+  second commit, where the diff is readable.
+
+  What is NOT here, and why:
+
+    PersistentVolumes   Argo CD pruning a PVC is data loss, so the claim this
+                        Deployment mounts stays in server/k8s/02-storage.yaml,
+                        applied once at bootstrap
+    Secrets             postgres-credentials is generated into /srv/platform/secrets
+                        and applied by 03-platform.sh; this repository is
+                        mirrored, so it never carries a value
+type: application
+version: 1.0.0
+appVersion: "1.0"

@@ -8,8 +8,8 @@
 #   ./setup-all.sh -y         no prompts, and no questions inside the steps
 #   ./setup-all.sh 04 05      run only those steps
 #
-#   --tier <spec>   which Strata packs to install: a (default) .. abcdef, or
-#                   "all" for the whole 1 006 GB catalogue
+#   --tier <spec>   which Strata packs to install: g (default, the two 96 GB
+#                   flagship packs), or a..abcdef / "all" for other sets
 #   --no-models     skip the ComfyUI, voice and GGUF downloads
 #
 # The unattended overnight run, which downloads everything and asks nothing:
@@ -21,7 +21,7 @@ require_not_root
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTO=no
-TIER=a
+TIER=g
 WANT_MODELS=yes
 
 args=()
@@ -126,7 +126,7 @@ for entry in "${STEPS[@]}"; do
     fi
 
     # 07 prints a plan and downloads nothing unless asked, because even the
-    # default tier is 150 GB. In the orchestrated run we do want the download.
+    # default tier is ~239 GB. In the orchestrated run we do want the download.
     step_args=()
     if [[ "$script" == "07-strata.sh" ]]; then
         step_args+=(--tier "$TIER" --install)
@@ -165,15 +165,16 @@ cat <<EOF
   Switching Strata models (one serves at a time):
 
     strata launch --list-presets
-    strata launch --preset coder-iq1_m
+    strata launch --preset nvfp4-nvfp4
     strata launch --stop
 
   More models, and what each memory tier reaches:
     ./07-strata.sh --tier abc      see what else fits today
     reference/strata-models.md     the full catalogue
 
-  The card is shared, not handed over: Strata keeps 2 GiB of its 16 GB free,
-  which holds a small GGUF or a quantised pipeline beside a pack. ./ops/switch.sh
+  The card is shared, not handed over: Strata claims all 16 GB of it, and a
+  second workload runs if it fits what is left - a small GGUF or a quantised
+  pipeline does, a 12 GB one does not, and the loader is what says so. ./ops/switch.sh
   replaces only that kind of workload; --stop-others clears the card when it
   really is full.
 

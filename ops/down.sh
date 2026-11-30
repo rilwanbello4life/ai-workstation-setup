@@ -52,6 +52,10 @@ else
     have strata && strata launch --stop >/dev/null 2>&1 || true
     pkill -f 'llama-server' 2>/dev/null || true
     pkill -f 'ComfyUI/main.py' 2>/dev/null || true
+    # Basalt by the binary's own path: the wrapper, the Python server it starts
+    # and the engine all carry it, and the module name they share with Strata
+    # ('serve.server') would take a serving Strata pack down as well.
+    pkill -f "$APPS/basalt/bin/basalt" 2>/dev/null || true
     ok "Stopped what was running."
 fi
 

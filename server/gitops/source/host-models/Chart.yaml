@@ -1,0 +1,30 @@
+apiVersion: v2
+name: host-models
+description: |
+  The in-cluster names for the services that run on the host: Strata, llama.cpp,
+  the voice server, the GPU probe, ComfyUI and the git daemon.
+
+  A faithful port of server/k8s/03-host-models.yaml, 05-gitops-repo.yaml and
+  06-gpu-probe.yaml. It is a port and not a redesign: the first thing it has to
+  do is render to exactly what is already running, so that adopting it into Argo
+  CD is a no-op rather than a rollout. Change behaviour in a second commit,
+  where the diff is readable.
+
+  One chart rather than one per name, because these are not applications. They
+  are the single socat DaemonSet and the Service records that point at it; a
+  name with no pod of its own has nothing to pause, restart or reconcile apart
+  from the others. values.hostServices is the list, and it is the same list the
+  host unit reads from /etc/ai-model-bridge/services.
+
+  What is NOT here, and why:
+
+    the host unit itself   ai-model-bridge.service on the host, written by
+                           host_model_bridge_add in server/common.sh
+    PersistentVolumes      Argo CD pruning a PVC is data loss, so storage
+                           stays outside anything with a sync policy
+    Secrets                generated into /srv/platform/secrets and applied
+                           by 03-platform.sh; nothing secret is ever written
+                           into this repository, which is mirrored to GitHub
+type: application
+version: 1.0.0
+appVersion: "1.0"

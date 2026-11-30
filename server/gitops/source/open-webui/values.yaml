@@ -1,0 +1,15 @@
+# Values for the open-webui chart.
+#
+# These defaults reproduce what server/03-platform.sh applies today.
+
+namespace: platform
+
+openWebui:
+  image: ghcr.io/open-webui/open-webui:main
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 100m
+    limits:
+      memory: 1536Mi
+      cpu: "2"

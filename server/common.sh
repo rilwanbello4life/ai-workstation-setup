@@ -144,12 +144,17 @@ Wants=k3s.service
 # Type=oneshot + RemainAfterExit and a shell whose socats all failed to bind
 # still exited 0, so a dead bridge reported itself healthy.
 Type=simple
-# Creates /run/ai-model-bridge on start and removes it on stop, so stale
-# sockets are never a question. 0755 so the path is readable; the sockets
-# themselves are created at 0660 by socat, and the proxy pods dial them as
-# root inside their own namespaces.
-RuntimeDirectory=ai-model-bridge
-RuntimeDirectoryMode=0755
+# The directory is made, never removed: the proxy pods bind-mount it, and a
+# bind mount follows an inode, not a name. RuntimeDirectory took the
+# directory down on every stop and built a new one on the next start, so
+# pods that existed before a restart kept seeing the old, now-unlinked,
+# empty directory - every forwarder answered "No such file or directory"
+# from inside the pod while the host had the sockets, and Argo's git reads
+# timed out. Stale sockets are still not a question: socat's reuseaddr
+# replaces the socket file itself, and pods dial by path. 0755 so the path
+# is readable; the sockets themselves are created at 0660 by socat, and the
+# proxy pods dial them as root inside their own namespaces.
+ExecStartPre=/bin/bash -c 'install -d -m 0755 /run/ai-model-bridge'
 # One socat per line of /etc/ai-model-bridge/services, "name port". Adding a
 # host service appends a line to that file; nothing rewrites this unit.
 # 'wait -n' returns when the first forwarder dies, the unit fails, and the

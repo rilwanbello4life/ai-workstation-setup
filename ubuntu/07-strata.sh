@@ -64,7 +64,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 require_not_root
 
-TIERS="a"
+TIERS="g"
 DO_INSTALL=no
 ASSUME_YES=no
 
@@ -73,7 +73,7 @@ usage() {
     cat <<'EOF'
 
 Usage:
-  ./07-strata.sh                      show the plan for tier A
+  ./07-strata.sh                      show the plan for tier G
   ./07-strata.sh --tier ab            plan tiers A and B
   ./07-strata.sh --tier a --install   download and install tier A
   ./07-strata.sh --tier de --install  after the phase 11 memory upgrade
@@ -93,7 +93,7 @@ Usage:
                                       explain' rather than guessing it
 
 Options:
-  --tier LETTERS   any combination of a b c d e f g, or "all"  (default: a)
+  --tier LETTERS   any combination of a b c d e f g, or "all"  (default: g)
   --install        actually download, instead of printing the plan
   --download-only  fetch each pack but do not keep it loaded. Strata has no
                    such mode of its own, so this caps the load step's memory
@@ -131,7 +131,7 @@ REMOVE_NAMES=()
 
 while (( $# )); do
     case "$1" in
-        --tier)          TIERS="${2:-a}"; shift 2 ;;
+        --tier)          TIERS="${2:-g}"; shift 2 ;;
         --install)       DO_INSTALL=yes; shift ;;
         --download-only) DOWNLOAD_ONLY=yes; DO_INSTALL=yes; shift ;;
         --retry-failed)  SKIP_FAILED=no; shift ;;
@@ -688,7 +688,9 @@ if [[ "$TIERS" == *g* ]]; then
         warn "memory upgrade is fitted."
     fi
     warn "Tier G does not load with the cluster running, at any memory size."
-    warn "Stop it first with 'ai-pause --cluster', then launch the pack."
+    warn "ops/switch.sh pauses the cluster for unsloth-ud-q4_k_xl on its own"
+    warn "(ubuntu/common.sh: strata_pack_needs_machine); started any other way,"
+    warn "stop it first with 'ai-pause --cluster', then launch the pack."
 fi
 
 # ---------------------------------------------------------------------------
@@ -979,10 +981,15 @@ for entry in "${selected[@]}"; do
     # The engine settings from ubuntu/common.sh are in this call, so they end
     # up inside the saved preset rather than only beside it: switching to this
     # pack by hand, from the Desktop, or from ai-resume carries them without
-    # any of those paths knowing the list exists.
+    # any of those paths knowing the list exists. --context is in the call for
+    # the same reason - a preset's --max-context is what setup chose, and a
+    # pack installed here is installed for the window the model was trained
+    # for, so the Desktop and ai-resume get that window without knowing the
+    # kit asked for it either.
     rc=0
     strata_args_for "$fam"
     "${MEM_GUARD[@]}" strata launch --family "$fam" --model "$mod" \
+                     --context "$STRATA_CONTEXT_TOKENS" \
                      --yes --no-tui --restart --save-preset "$preset" \
                      "${STRATA_ARGS[@]}" || rc=$?
 
@@ -1073,9 +1080,10 @@ cat <<'EOF'
 
       curl http://127.0.0.1:8080/v1/models
 
-  The card is shared, not handed over. Strata keeps 2 GiB of its 16 GB free
-  for other programs - enough for a quantised image model or a small GGUF
-  beside a pack, not for a second large one - and the packs were launched
+  The card is shared, not handed over. Strata claims all 16 GB of it - the
+  reserve this kit asks for is none - so a quantised image model or a small
+  GGUF that fits what is left starts beside a pack, and one that does not
+  fails in its loader instead of being refused first. The packs were launched
   above with that reserve and the streamed KV window from ubuntu/common.sh,
   so the presets carry them. What bites first is usually system RAM: a
   Flash-Next pack pins 25-62 GB of it while loaded, and the cluster's own

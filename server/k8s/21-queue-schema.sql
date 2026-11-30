@@ -190,3 +190,30 @@ INSERT INTO user_profile_history
 SELECT key_alias, system_prompt, skills, version, 'human', 'initial seed'
 FROM user_profiles
 ON CONFLICT (key_alias, version) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- Who may read what this file made.
+--
+-- This file is applied as psql -U postgres, so every table here belongs to
+-- 'postgres'. The queue pod does not connect as 'postgres' - it connects as
+-- the 'litellm' role, the one 03-platform.sh created this database for and
+-- the owner of LiteLLM's own tables. A new table's default permissions are
+-- owner-only, so the queue started, probed the card, and logged the same
+-- line forever:
+--
+--     could not read pending jobs: permission denied for table gpu_jobs
+--
+-- which is the shape of failure that is hardest to see: the Deployment
+-- reports 1/1 Available, the Service answers, the GPU probe returns 200 OK
+-- on every request - and the queue can never see its own work. Nothing
+-- downstream of it looks wrong.
+--
+-- The rights are the DDL commands themselves. 'GRANT READ, WRITE' is not
+-- accepted ("unrecognized privilege type"); PostgreSQL names a privilege by
+-- the commands it allows.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON TABLE gpu_jobs, skills, user_profiles, user_profile_history
+    TO litellm;
+
+-- gpu_queue_usage is left alone on purpose: it is read from a psql prompt as
+-- the superuser, and nothing in the queue queries it.

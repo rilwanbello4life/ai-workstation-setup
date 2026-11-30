@@ -2,6 +2,8 @@
 
 Absolute paths for everything the kit installs on the Ubuntu side, so you can find a model, a log, a secret or a launcher without reading a script to work out where it went.
 
+The commands themselves — and the recipes that point the coding agents at whichever engine is serving — are in [cheatsheet.md](cheatsheet.md).
+
 Paths are shown for the user `rilwan`. Three variables decide them, all set in [`../ubuntu/common.sh`](../ubuntu/common.sh) and all overridable by exporting them before you run anything:
 
 | Variable | Before reorganising | After `ops/reorganise-home.sh` | Holds |
@@ -39,6 +41,8 @@ The split is deliberate. `AI_ROOT` is large and re-downloadable, so it is never 
 │   │       ├── ae.safetensors
 │   │       └── wan2.2_vae.safetensors
 │   └── output/                                generated images and video
+├── basalt/
+│   └── Qwen3.8-FN-UD-IQ1_M.basalt             Basalt default pack      67 GB
 ├── voice/
 │   ├── kokoro/                                speech synthesis         ~0.4 GB
 │   └── whisper/                               faster-whisper CT2       ~1.5 GB
@@ -98,6 +102,12 @@ Strata packs are reconciled from `strata models list`, because there is no direc
 │   ├── .venv/
 │   ├── server.py                              copied from the kit, not symlinked
 │   └── requirements.txt
+├── basalt/
+│   ├── bin/basalt                             the engine; its server listens on 8082
+│   ├── serve/                                 the Python server the wrapper starts
+│   ├── .venv/                                 its own Python environment
+│   ├── basalt_config.json                     which pack, which port
+│   └── docs/                                  upstream's own documentation
 ├── open-webui/
 ├── start-llama-server.sh                      serve a GGUF from ai/gguf
 ├── start-comfyui.sh
@@ -112,7 +122,7 @@ Everything under `ai/models` is just data and can be relocated freely. The appli
 
 | What | How it breaks | Fix |
 |---|---|---|
-| `ComfyUI/.venv`, `voice/.venv` | `bad interpreter: No such file or directory` — a venv writes its absolute path into `pyvenv.cfg`, the activate scripts and every shebang in `bin/` | `ops/reorganise-home.sh` rewrites and then verifies them; a venv that fails is reported for rebuild |
+| `ComfyUI/.venv`, `voice/.venv`, `basalt/.venv` | `bad interpreter: No such file or directory` — a venv writes its absolute path into `pyvenv.cfg`, the activate scripts and every shebang in `bin/` | `ops/reorganise-home.sh` rewrites and then verifies them; a venv that fails is reported for rebuild |
 | `llama.cpp/build` | `The current CMakeCache.txt directory ... is different than the directory ... where CMakeCache.txt was created` | Not repairable and not worth repairing — the tree is discarded and rebuilt. `04-llamacpp.sh` now detects a stale cache and clears it itself |
 | `~/.local/bin/llama-server` | A dangling absolute symlink | Repointed during the migration |
 
@@ -178,6 +188,13 @@ All in `/usr/local/bin/`, installed by the phase in brackets:
 | `gpu-probe` | 21 | the host JSON endpoint on 8101 |
 | `gaming-check` | 19 | Proton and anti-cheat readiness |
 
+**Basalt is not on PATH at all.** Its binary is `/home/rilwan/ai/apps/basalt/bin/basalt`,
+and `ops/switch.sh` is what starts and stops it — the wrapper, the Python server
+it starts and the engine that server spawns all carry that path in their
+command line, which is why it, and not the word `basalt`, is the pattern that
+identifies it. Its per-model cache and `engine.log` live under
+`/home/rilwan/.cache/basalt/<16 hex>`, one directory per configured model.
+
 `strata`, `hf` and `uv` install to `/home/rilwan/.local/bin`. That directory is put on `PATH` by `/home/rilwan/.config/ai-workstation/env.sh`, the single generated file that both `~/.profile` and `~/.bashrc` source — see [the user guide](user-guide.md#make-the-helpers-reachable-from-anywhere). `ubuntu/10-models.sh` also adds it explicitly, because a script run by path is a non-interactive shell and reads neither file. `k3s`, `kubectl`, `crictl` and `ctr` are in `/usr/local/bin`, installed by the k3s installer.
 
 The terminal coding agents (phase 8.11) also live under `~/.local`, because npm's default global prefix `/usr/local` is root-owned and this kit does not sudo:
@@ -215,14 +232,29 @@ System-wide, in `/etc/systemd/system/`:
 | `platform-backup.service` / `.timer` | 18 | nightly backups |
 | `gitops-git-daemon.service` | 20 | serves `/srv/gitops.git` read-only to the cluster |
 | `gitops-watch.service` / `.path` | 20 | re-renders when the source tree changes |
+| `voice-server.service` | 8.6, promoted by 13 | Whisper and Kokoro on 8100 |
 
-One user unit, in `/home/rilwan/.config/systemd/user/`:
+`voice-server` is installed as a user unit at 8.6 and `server/01-server-base.sh`
+rewrites it as the system unit above, because a user unit stops at logout and a
+voice server should not. The old file is renamed
+`voice-server.service.replaced-by-system-unit` rather than deleted, and the
+system unit is root-owned — a move that changed its paths leaves the system copy
+naming paths that are no longer there, and `Restart=on-failure` then loops
+`status=203/EXEC` forever. `./server/01-server-base.sh --apply` is what rewrites
+it; `ops/reorganise-home.sh` can only see the user copy and says so.
 
-| Unit | Phase | Purpose |
-|---|---|---|
-| `voice-server.service` | 8.6 | Whisper and Kokoro on 8100 |
+What is **not** a unit is the model servers. Strata, llama.cpp, Basalt and
+ComfyUI are started by hand, and the one exception is deliberate: a pack started
+through `ops/switch.sh` or `ops/up.sh` runs inside a transient user unit
+(`run-pNNN-iNNN.service` under `user.slice`) that exists only to keep the engine
+off the terminal's own scope. It is never enabled, it is gone when the engine
+stops answering, and it is the reason closing the editor no longer takes a
+70 GB pack with it. A pack started by typing `strata launch` in an editor's
+terminal still belongs to that editor's scope — see
+[troubleshooting.md](troubleshooting.md).
 
-User units need `systemctl --user`, and only run while you are logged in unless lingering is enabled.
+User units need `systemctl --user`, and only run while you are logged in unless
+lingering is enabled.
 
 ## Configuration and cluster data
 
@@ -253,7 +285,8 @@ du -sh /srv/*
 df -h /home /srv
 
 systemctl list-units 'ai-*' 'platform-*' 'gitops-*' 'k3s*'
-systemctl --user status voice-server
+sudo systemctl status voice-server            # a system unit once 13 promoted it
+systemctl --user list-units 'run-*'           # a Strata pack, and the unit holding it
 
 ss -tlnp | grep 127.0.0.1                   # what is listening, and what owns it
 kubectl -n platform get pods,pvc,svc

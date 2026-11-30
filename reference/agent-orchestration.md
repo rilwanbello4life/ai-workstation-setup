@@ -51,7 +51,7 @@ Three ways to get a second, genuinely different brain onto the card:
 
 | Route | What it costs |
 |---|---|
-| A smaller GGUF in the room Strata leaves | the honest answer here. 2 GiB is the shipped room, so a 3–7B quant; raise it per start with `STRATA_VRAM_RESERVE_MIB=6144 ./ops/switch.sh strata <preset>` and Strata's tokens come slower for as long as that pack stays up |
+| A smaller GGUF in the room Strata leaves | the honest answer here. Nothing is the shipped room — a pack claims the card — so a 3–7B quant fits the leftovers of a pack that is not holding all 16 GB; ask for the room on that start with `STRATA_VRAM_RESERVE_MIB=6144 ./ops/switch.sh strata <preset>` and Strata's tokens come slower for as long as it stays up |
 | The 14B while no pack is resident | independent and uncorrelated, but the pair has to be taken apart and reassembled, and that is 1–3 minutes of loading each time the orchestrator wants both — on a twenty-step loop, an hour |
 | `checker` at the `worker` alias | nothing, and correlated errors: the validator agrees with whatever the worker invented |
 

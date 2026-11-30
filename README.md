@@ -54,7 +54,9 @@ ai-workstation-setup/
 │   ├── 09-gaming.sh             Steam, Proton, GameMode, MangoHud (optional)
 │   ├── 10-models.sh             ComfyUI, voice and GGUF downloads
 │   ├── 11-shell-env.sh          One env file, sourced by .profile and .bashrc
-│   └── 12-terminal-agents.sh    opencode and OpenClaw, wired to what is serving
+│   ├── 12-terminal-agents.sh    opencode and OpenClaw, wired to what is serving
+│   ├── 13-shell-completion.sh   Case-insensitive autocomplete for these commands
+│   └── 14-basalt.sh             A second Flash-Next engine, and the packs it needs
 ├── server/                      Phases 12-21 — the always-on platform
 │   ├── setup-all.sh             Runs every step below, in order
 │   ├── common.sh                Shared paths and cluster helpers
@@ -101,6 +103,7 @@ ai-workstation-setup/
     ├── linux-gaming.md          Proton, anti-cheat, and the memory conflict
     ├── ports.md                 Every service, port and client config
     ├── filesystem-map.md        Absolute paths: models, apps, state, units
+    ├── cheatsheet.md            Every command and every absolute path, to copy from
     ├── remote-access.md         Reaching the models from a phone or laptop
     ├── strata-models.md         Full model catalogue, 64 GB and 96 GB tiers
     ├── harnesses.md             Strata vs llama.cpp, and the alternatives to both
@@ -152,7 +155,7 @@ Phases 12 onward turn the Ubuntu side into the always-on server. They are indepe
 
 Most scripted phases have a manual equivalent — Windows phases 1, 2, 4, 5, 6 and 10 in [reference/manual-windows.md](reference/manual-windows.md), phase 8 in [reference/manual-ubuntu.md](reference/manual-ubuntu.md), and phases 12–18 in [reference/manual-server.md](reference/manual-server.md). Phases 20 and 21 do not have one; they are documented by behaviour instead, in [reference/gitops.md](reference/gitops.md) and [reference/gpu-queue.md](reference/gpu-queue.md).
 
-Two references worth reading before you need them: [reference/ports.md](reference/ports.md) for what runs where and what can run simultaneously, and [reference/troubleshooting.md](reference/troubleshooting.md) when something misbehaves. [reference/filesystem-map.md](reference/filesystem-map.md) is the absolute-path map of where every model, launcher, secret and unit ends up. If you run phases 20 or 21, add [reference/gitops.md](reference/gitops.md) and [reference/gpu-queue.md](reference/gpu-queue.md).
+Two references worth reading before you need them: [reference/ports.md](reference/ports.md) for what runs where and what can run simultaneously, and [reference/troubleshooting.md](reference/troubleshooting.md) when something misbehaves. [reference/filesystem-map.md](reference/filesystem-map.md) is the absolute-path map of where every model, launcher, secret and unit ends up, and [reference/cheatsheet.md](reference/cheatsheet.md) is the copy-from page: every command, every absolute path, and the connect recipes for the coding agents. If you run phases 20 or 21, add [reference/gitops.md](reference/gitops.md) and [reference/gpu-queue.md](reference/gpu-queue.md).
 
 ### Running it unattended
 
@@ -164,7 +167,7 @@ The downloads are the long part — the full catalogue is most of a terabyte —
 ./ubuntu/setup-all.sh -y --tier all      # everything, nothing to answer
 ```
 
-`-y` authenticates `sudo` once and refreshes the timestamp for the whole run, suppresses package configuration dialogs, and answers the questions *inside* each phase rather than only the wrapper's own. `--tier all` takes the whole 1 006 GB Strata catalogue - every pack this machine can run - instead of the 150 GB default. The model downloads run last, after every prompt has been dealt with.
+`-y` authenticates `sudo` once and refreshes the timestamp for the whole run, suppresses package configuration dialogs, and answers the questions *inside* each phase rather than only the wrapper's own. `--tier all` takes the whole 1 006 GB Strata catalogue - every pack this machine can run - instead of the ~239 GB tier-G default. The model downloads run last, after every prompt has been dealt with.
 
 Two phases are left out of `-y` deliberately and must be asked for by name: `./setup-all.sh 08` signs into Tailscale in a browser, and `./setup-all.sh 09` installs several GB of 32-bit gaming libraries.
 
@@ -217,7 +220,7 @@ The five recommendations you collected are one stack, not five alternatives.
 
 ## Expectations on this hardware
 
-16 GB of VRAM is shared, not handed over: a Strata pack leaves `--vram-reserve-mib` of the card unclaimed (2 GiB by default) for llama.cpp, ComfyUI or a game, and `ops/switch.sh` replaces only the workload of the kind it starts. RAM decides which model the pack can be; what else runs at the same time is arithmetic on the card, and `ops/switch.sh status` is the one command that says how much is left before you find out by failing inside a CUDA library.
+16 GB of VRAM is shared, not handed over: a Strata pack claims all of it (`--vram-reserve-mib` reserves none by default), so llama.cpp, ComfyUI or a game run beside it only if they fit what is left — a small GGUF or a quantised pipeline does, a 12 GB one does not, and the loader is what says so — and `ops/switch.sh` replaces only the workload of the kind it starts. RAM decides which model the pack can be; what else runs at the same time is arithmetic on the card, and `ops/switch.sh status` is the one command that says how much is left before you find out by failing inside a CUDA library. **Basalt is not on that arithmetic** — its limit is RAM, not VRAM: the default pack is 67 GB and the engine maps it, while a Strata pack pins 25–62 GB beside it and this box has 89 GB. So the option that answers for that pair is a stop (`--stop-others`), not a reserve; `--vram-reserve-mib` moves memory between the two halves of one card and this pair is short of a different resource.
 
 - Strata locks 25–40 GB of RAM while loaded. The machine will be unresponsive for 1–3 minutes during load, and you cannot game while it runs.
 - **The server platform takes ~15 GB off the top.** With it running, the largest pack that fits is IQ2_XS (~35.5 GB of experts) at 64 GB, or UD-IQ4_XS (~62 GB) at 96 GB. `ai-pause` frees the platform for the tier above. The full table is in [reference/strata-models.md](reference/strata-models.md).

@@ -175,9 +175,23 @@ FWD_UNIT=/etc/systemd/system/platform-forward.service
 if grep -q '4100:4100' "$FWD_UNIT" 2>/dev/null; then
     ok "platform-forward already publishes 4100."
 else
-    sudo sed -i \
-      "s|  wait'|  kubectl -n $K8S_NS port-forward --address 127.0.0.1 svc/gpu-queue 4100:4100 \& \\\\\n  wait'|" \
-      "$FWD_UNIT"
+    # The unit is one ExecStart line: a chain of retry loops and a trailing
+    # 'wait'. 08-gitops.sh writes it that way, and 03-platform.sh explains
+    # why each forward carries its own loop - 'port-forward' exits when its
+    # pod is replaced, and one 'wait' over the lot hides that completely:
+    # the unit stays active, the pods stay 1/1, and the port is simply gone.
+    # So what is inserted here is a whole loop, not a bare kubectl.
+    #
+    # The insertion point is " wait'" - one space. An earlier version
+    # searched for two, matched nothing on every run, and the script still
+    # reported "Forwarding 4100 to loopback": the edit was never checked, so
+    # a phase could finish green with nothing bound and the next section
+    # found the queue by failing to reach it. It is checked here, and a unit
+    # this script cannot edit says so rather than lying.
+    fwd="while :; do kubectl -n $K8S_NS port-forward --address 127.0.0.1 svc/gpu-queue 4100:4100; sleep 5; done & "
+    sudo sed -i "s@ wait'@ ${fwd//&/\\&} wait'@" "$FWD_UNIT"
+    grep -q '4100:4100' "$FWD_UNIT" \
+        || die "Could not add the 4100 forward: the unit's ExecStart is not the shape this script expects. Add it by hand, then restart the unit."
     sudo systemctl daemon-reload
     sudo systemctl restart platform-forward.service
     ok "Forwarding 4100 to loopback."

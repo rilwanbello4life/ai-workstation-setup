@@ -19,7 +19,7 @@ spec:
   project: default
   source:
     repoURL: git://gitops.platform.svc.cluster.local:9418/gitops.git
-    targetRevision: HEAD
+    targetRevision: main
     path: apps
     directory:
       recurse: false

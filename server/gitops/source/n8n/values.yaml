@@ -1,0 +1,19 @@
+# Values for the n8n chart.
+#
+# These defaults reproduce what server/03-platform.sh applies today.
+
+namespace: platform
+
+n8n:
+  image: docker.n8n.io/n8nio/n8n:latest
+  timezone: Europe/Stockholm
+  # Execution history grows without bound by default and is the fastest
+  # growing table in the whole platform.
+  executionsMaxAgeHours: "336"
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 100m
+    limits:
+      memory: 1536Mi
+      cpu: "2"

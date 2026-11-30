@@ -150,9 +150,20 @@ section "Open WebUI"
 
 # Retire the user unit from ubuntu/08-remote-access.sh so the two do not both
 # answer on port 3000.
-if systemctl --user is-enabled open-webui.service >/dev/null 2>&1; then
-    info "Disabling the old user-level Open WebUI unit."
+#
+# is-enabled is the wrong test. A unit can be disabled and still running,
+# because disable only removes the login symlink and leaves the process alone
+# - ops/up.sh used to start one, which is how a retired unit got revived. With
+# Restart=on-failure over a venv a later move deleted, that revived unit loops
+# every few seconds forever: a restart counter in the tens of thousands and a
+# journal full of status=203/EXEC. So the test is whether the unit exists at
+# all, and the file is renamed rather than left in place, so the name cannot
+# be started again by the next script that reaches for it.
+if systemctl --user cat open-webui.service >/dev/null 2>&1; then
+    info "Retiring the host-level Open WebUI unit; the cluster serves port 3000."
     systemctl --user disable --now open-webui.service 2>/dev/null || true
+    mv "$HOME/.config/systemd/user/open-webui.service" \
+       "$HOME/.config/systemd/user/open-webui.service.replaced-by-platform" 2>/dev/null || true
     ok "Disabled; the cluster now serves port 3000."
 fi
 

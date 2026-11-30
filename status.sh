@@ -316,7 +316,7 @@ if have strata; then
         note "Installed packs" "$(printf '%s\n' "$ml_out" | grep -cvE '^[[:space:]]*$') line(s):"
         printf '%s\n' "$ml_out" | sed 's/^/        /'
     else
-        miss "Strata packs" "none installed - run 07-strata.sh --tier a --install"
+        miss "Strata packs" "none installed - run 07-strata.sh --tier g --install"
     fi
     presets="$(run strata launch --list-presets 2>/dev/null | grep -cvE '^[[:space:]]*$')"
     note "Saved presets" "${presets:-0}"

@@ -1,0 +1,19 @@
+apiVersion: v2
+name: litellm
+description: |
+  The gateway: virtual keys with budgets and rate limits, one OpenAI-compatible
+  endpoint in front of Strata and llama.cpp, request logging into Postgres.
+
+  A faithful port of server/k8s/11-litellm.yaml, including the ConfigMap, which
+  lives in templates/_helpers.tpl so that the Deployment can hash it and restart
+  when it changes.
+
+  What is NOT here, and why:
+
+    Secrets        litellm-credentials is generated into /srv/platform/secrets
+                   and applied by 03-platform.sh
+    the models     they run on the host and are named by the host-models chart;
+                   this chart only points at those names
+type: application
+version: 1.0.0
+appVersion: "1.0"

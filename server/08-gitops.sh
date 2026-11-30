@@ -14,9 +14,13 @@
 # rather than the source of truth: a dead internet connection must never be
 # able to stop a deploy on a machine sitting in the same room.
 #
-# The existing platform manifests are ADOPTED rather than reapplied. The
-# chart in source/platform renders to exactly what 03-platform.sh already
-# put in the cluster, which is checked before anything is handed over.
+# The existing platform manifests are ADOPTED rather than reapplied, one
+# Application per thing that runs: postgres, litellm, n8n, open-webui and the
+# host bridge each get their own chart in source/, their own rendered/
+# directory and their own Application, so each has its own sync status, its
+# own diff and its own pause. The chart for each renders to exactly what
+# 03-platform.sh already put in the cluster, which is checked per chart
+# before that chart is handed over.
 #
 # Read-only by default. Pass --apply to make changes.
 #

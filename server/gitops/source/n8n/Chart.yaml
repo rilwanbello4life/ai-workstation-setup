@@ -1,0 +1,21 @@
+apiVersion: v2
+name: n8n
+description: |
+  n8n: the automation platform, and where the agent topology actually lives.
+
+  A faithful port of server/k8s/12-n8n.yaml. The env block here must stay in
+  step with that file, which carries the reasoning for each line - the sandbox
+  and SEARXNG settings in particular are what server/10-sandbox.sh and the
+  searxng manifest make true on the rest of the machine.
+
+  What is NOT here, and why:
+
+    PersistentVolumes   the n8n-data claim stays in server/k8s/02-storage.yaml,
+                        applied once at bootstrap
+    Secrets             n8n-credentials and sandbox-credentials are generated
+                        into /srv/platform/secrets and applied by
+                        03-platform.sh; this repository is mirrored
+    the models          n8n reaches them through the gateway, never directly
+type: application
+version: 1.0.0
+appVersion: "1.0"

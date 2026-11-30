@@ -205,18 +205,27 @@ add_nvidia_repo() {
 #                         session of the main one's size, so an unstreamed
 #                         session has to fit three times. RAM has room for the
 #                         part that streams.
-#   vram-reserve-mib 2048 (STRATA_VRAM_RESERVE_MIB)
-#                         the slice of the card left free for other programs -
-#                         the engine's own default is 700, which is why a pack
-#                         used to own all 16 GB. This is the setting that makes
-#                         the card shared instead of handed over, and it is why
-#                         the launcher stopped insisting on one workload at a
-#                         time. Two GB holds a small GGUF or a quantised image
-#                         pipeline. The knob is overridable per start
-#                         (STRATA_VRAM_RESERVE_MIB) because on a 32 GB card the
-#                         right answer is a much bigger room, and handing back
-#                         10 GB on every start here would buy Strata experts it
-#                         then never had a second model to make room for.
+#   vram-reserve-mib 0 (STRATA_VRAM_RESERVE_MIB)
+#                         the slice of the card left free for other programs.
+#                         The engine's own default is 700, which is why a pack
+#                         used to own all 16 GB; this kit now asks for none at
+#                         all, so a pack takes the whole card and the expert
+#                         cache gets all of it. That is the answer the question
+#                         was asked for: nothing here is a licence to run a
+#                         second workload, and nothing here refuses one. The
+#                         card decides. A GGUF or an image pipeline that fits
+#                         what is left starts and runs; one that does not fails
+#                         in the loader, and that failure is the answer rather
+#                         than a launcher that said no first.
+#
+#                         The room is still the knob, and still per start, for
+#                         the one case it is worth paying for: a second workload
+#                         you actually want up at the same time. Ask for it on
+#                         that start - STRATA_VRAM_RESERVE_MIB=6144 in front of
+#                         a switch.sh strata start - and what Strata gives up is
+#                         its hot-expert cache, so its tokens come slower for as
+#                         long as that pack stays up. Pay it when the second
+#                         workload is genuinely there, not on every start.
 #
 #                         What cannot be bought by raising it here: the 9 GB
 #                         Q4_K_M 14B the agent layer parks beside a pack as its
@@ -252,26 +261,71 @@ add_nvidia_repo() {
 #                      so the Desktop's own rule - auto only on a card of 24 GB
 #                      or more - is left to stand. Say --parallel 2 --set
 #                      batch-mtp=on if you want to pay for it.
-#   --max-context      his 500000 is above the 256K this model was trained on,
-#                      where the CLI warns that answers get less reliable and
-#                      rope scaling has to be switched on. The packs on this box
-#                      sit at 131072 by setup's own choice; 262144 is the top of
-#                      the trained range and the arithmetic above still fits it,
-#                      so raise it per pack (`strata launch --preset NAME
-#                      --context 262144`) rather than for everything at once.
+#   --context 262144   the top of the trained range, asked for at every start
+#                      rather than left in the preset. His 500000 is above that
+#                      range, where the CLI warns answers get less reliable and
+#                      rope scaling has to be switched on. What setup chose for
+#                      the packs on this box was 131072 - a default, not a
+#                      limit, and the saved presets were raised to 262144 on
+#                      2026-11-27 to match what is asked here, so a launch
+#                      typed by hand gets the same window as switch.sh. The
+#                      cost is measured rather than
+#                      assumed: this architecture keeps full attention on one
+#                      layer in four (full_attention_interval 4 of 48), two KV
+#                      heads of 512 elements, so int8 KV is about 12 KB a token
+#                      - 1.6 GB at 131072 against 3.2 GB at 262144. kv-resident
+#                      holds the resident part fixed at 32768 tokens, so the
+#                      growth streams through RAM, and expert-cache auto gives
+#                      the hot-expert cache back to pay for it. Measured on
+#                      this card with the pack loaded at 256k: 15897 of 16303
+#                      MiB of the VRAM is used, 406 MiB is left, and 17 GB of
+#                      RAM is free - against 85 MiB left at 128k, so
+#                      conversations are longer and tokens are slower. Say so
+#                      per start when the shorter window is the faster answer:
+#                      STRATA_CONTEXT_TOKENS=131072.
 
 # Overridable per start rather than per install, because the number is a claim
-# about what else runs on the card, and only the person starting it knows that:
-# STRATA_VRAM_RESERVE_MIB=8192 strata launch --preset NAME ...
+# about what else runs on the card, and only the person starting it knows that.
+# Ask for room on the one start that needs it:
+#     STRATA_VRAM_RESERVE_MIB=6144 strata launch --preset NAME ...
 # The override is a room, not a licence - what you ask for has to fit in it, and
 # the 9 GB checker GGUF above has no room that does on this card.
-STRATA_VRAM_RESERVE_MIB="${STRATA_VRAM_RESERVE_MIB:-2048}"
+#
+# The default is no longer none, because the card being full is not free: the
+# MTP draft layer captures its graphs while a request runs, and with expert-cache
+# auto filling the card the capture is refused and the engine dies on it. Measured
+# on this box at 256k with the two capture trims below: the engine itself says
+# "125 MiB of VRAM free with everything loaded - LOW: requests may stall; add
+# --vram-reserve-mib 387". 384 is that number rounded down - room for the
+# captures, and the one thing that runs beside a pack here gets it too. Say 0
+# per start when you want the pack across the whole card again and accept the
+# stalls: STRATA_VRAM_RESERVE_MIB=0.
+STRATA_VRAM_RESERVE_MIB="${STRATA_VRAM_RESERVE_MIB:-384}"
+
+# The window every start asks for, so no script here can serve a shorter one
+# than the model was trained for. A preset's saved --max-context is what setup
+# chose, not what the model can do, and a flag given after it wins - which is
+# why this goes first in the argument list and a person's own --context still
+# overrides it.
+STRATA_CONTEXT_TOKENS="${STRATA_CONTEXT_TOKENS:-262144}"
 
 STRATA_ENGINE_ARGS=(
     --set expert-cache=auto
-    --set prefill=auto
+    # auto keeps 8192, and the MTP draft layer's prefill capture runs over that
+    # same chunk. At 256k the card is full (15897 of 16303 MiB, ~400 MiB left)
+    # and the capture does not fit: the engine dies on
+    # "mtp: prefill (device inputs) capture: out of memory" and the watchdog
+    # pauses it after three deaths in ten minutes. 4096 halves that arena;
+    # prompt reads stay PCIe-bound, so the cost is capture time, not tokens.
+    --set prefill=4096
     --set spec=4
     --set spec-min-p=0.5
+    # auto asks for MTP+1, MTP+2 and N - sizes 5, 6 and 12 beside the MTP's own
+    # 1..4 - and every window size is one more captured graph (~20-35 MiB).
+    # The 12-token graph is the widest thing the card tries to capture and the
+    # usual reason a "round capture" fails; one lookup size keeps the drafts
+    # and leaves the arena room.
+    --set lookup-sizes=5
     --set kv-resident=32768
     --set "vram-reserve-mib=${STRATA_VRAM_RESERVE_MIB}"
     --set conversation-cache-mib=8192
@@ -335,6 +389,125 @@ strata_args_for() {
             "--set" "cvec-dir=per-layer"
         )
     fi
+}
+
+# The preparation a pack needs before it starts, keyed by pack rather than
+# left to the caller to remember.
+#
+# unsloth/UD-Q4_K_XL is the one installed pack that cannot fit while anything
+# else is resident: ~78 GB of experts against the ~79 GB this machine has only
+# after the platform's ~15 GB is paused (reference/strata-models.md, tier G).
+# Measured on this box on 2026-11-23: with the cluster up the engine came
+# 4-9 GiB short of its arena on every one of seven attempts, fell back to
+# reading experts from the file, and died in the verify warm-up each time -
+# the desktop restarted it for twenty minutes before giving up. A start that
+# needs the machine cannot ask first, because the failure is a restart loop
+# rather than a clean refusal. So the preparation is not a flag to remember:
+# stop every workload, pause the cluster, then start.
+#
+# Takes a preset name (or 'family/size' - either spelling); returns 0 when the
+# pack needs the whole machine to itself. The match is on the family-prefixed
+# name on purpose: UD-Q4_K_XL is also a qwen36 size, and that one fits with
+# the cluster up. nvfp4/NVFP4 is the other tier-G pack and loads today; if a
+# future measurement says it needs the same treatment, it belongs here.
+strata_pack_needs_machine() {
+    local key="${1,,}"
+    key="${key//\//-}"
+    case "$key" in
+        unsloth-ud-q4_k_xl) return 0 ;;
+        *)                  return 1 ;;
+    esac
+}
+
+# Start Strata detached from the terminal that asked for it.
+#
+# A plain `strata launch` inherits the terminal's own systemd scope, and that
+# is what makes the model die at random. An editor's terminals run inside a
+# transient scope belonging to the editor (app-com.microsoft.VSCode-NNNNN.scope
+# under user@1000.service), so closing the editor asks systemd to tear that
+# scope down and the 70 GB engine with it. The death looks clean, which is why
+# it reads as software rather than as the window that was holding it: the
+# server log ends in "[strata] stopped" and the host log says "the server
+# ended on its own (exit code 0)".
+#
+# systemd-run gives the launch a unit of its own instead, and LimitRTTIME=infinity
+# lifts the 200000 us real-time CPU limit the desktop session leaves behind -
+# Strata warns about it at every start, because Linux then ends a program with
+# signal 9 for no visible reason, and rtkit is installed here so the limit is
+# live. Checked on this box: SIGHUP to systemd-run leaves the unit active on
+# the same MainPID, so closing the terminal no longer reaches the model.
+#
+# Two things about that first attempt are what forced the shape below.
+#
+# A transient unit holding only `strata launch` does not hold the model. Strata
+# daemonizes: the launcher exits seconds later, systemd removes the unit's cgroup
+# on that exit, and the surviving engine is moved up to the nearest cgroup still
+# there - which is the editor's scope again, RTTIME 200000 and all. Checked
+# directly: a unit whose main process stays alive keeps its descendants in that
+# cgroup with the unit's own limits (unlimited RTTIME, no scope in the path),
+# and a unit that exits does not. So the unit's main process has to stay open
+# for as long as the engine should be, and the way to watch that is the one
+# command that already answers it: `strata launch --status`.
+#
+# --slice=user.slice is the other half. Without it systemd-run files the unit
+# under app.slice, the same branch the editor's scope hangs off, so a teardown
+# of that branch can still reach it; user.slice puts the unit beside it instead.
+#
+# The unit is transient and never enabled, so nothing here starts at boot.
+# Which model answers is still a decision you make, and ops/switch.sh is still
+# the one that stops the previous one first. The cost of holding the unit open
+# is one line in `systemctl --user list-units` per running pack; it disappears
+# on its own the moment the engine stops answering.
+strata_detached() {
+    if [[ ! -d "/run/user/$(id -u)" ]]; then
+        warn "No user systemd here - starting Strata in the open, so closing this terminal ends the model."
+        strata launch --context "$STRATA_CONTEXT_TOKENS" "$@"
+        return
+    fi
+
+    # tee keeps the launch on screen while the unit's name is captured.
+    local out unit i up=0
+    out="$(systemd-run --user --collect --slice=user.slice -p LimitRTTIME=infinity -- \
+              bash -c '
+                  strata launch "$@" || exit 1
+                  # Hold the unit open while the engine answers. Two consecutive
+                  # failures before the unit gives up, because a single blip in
+                  # this poll would end the unit and hand the engine back to the
+                  # scope this whole helper exists to avoid.
+                  down=0
+                  while :; do
+                      if strata launch --status >/dev/null 2>&1; then
+                          down=0
+                      else
+                          down=$(( down + 1 ))
+                          [[ $down -ge 2 ]] && break
+                      fi
+                      sleep 15
+                  done
+              ' _ --context "$STRATA_CONTEXT_TOKENS" "$@" 2>&1 | tee /dev/stderr)"
+
+    unit="$(grep -o "unit: [^;]*" <<<"$out")"
+    unit="${unit#unit: }"
+
+    # systemd-run returns the moment the unit starts; the launch used to block
+    # here until the pack answered, and callers still want that.
+    for (( i = 0; i < 240; i++ )); do
+        if strata launch --status >/dev/null 2>&1; then up=1; break; fi
+        # A preset name that does not exist fails its unit right away; waiting
+        # out the whole ceiling would read as a slow machine rather than a typo.
+        if (( i > 6 )) && [[ -n "$unit" ]] && ! systemctl --user is-active --quiet "$unit" 2>/dev/null; then
+            break
+        fi
+        sleep 5
+    done
+
+    if (( up )); then
+        return 0
+    fi
+    warn "Strata did not report serving. Check:"
+    warn "  strata launch --status"
+    warn "  systemctl status --user '${unit:-strata}'"
+    return 1
 }
 
 # ---------------------------------------------------------------------------

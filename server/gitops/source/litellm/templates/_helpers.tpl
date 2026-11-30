@@ -7,7 +7,7 @@ host-models.yaml. "strata" is whichever pack is currently launched - Strata
 serves one at a time, so these are role aliases rather than distinct models.
 See reference/agent-orchestration.md.
 */}}
-{{- define "platform.litellmConfig" -}}
+{{- define "litellm.config" -}}
 model_list:
   # The resident Strata pack. Used by brain and worker roles with different
   # reasoning_effort rather than different models.

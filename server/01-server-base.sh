@@ -133,11 +133,19 @@ USER_UNIT="$HOME/.config/systemd/user/voice-server.service"
 SYS_UNIT=/etc/systemd/system/voice-server.service
 VOICE_DIR="$APPS/voice"
 
-if [[ -f "$SYS_UNIT" ]]; then
-    ok "voice-server is already a system service."
+# The path, not the file, is the test. ops/reorganise-home.sh moves APPS and
+# rewrites the user unit it can read, but this file is root-owned and stays
+# behind, so the unit keeps an ExecStart that no longer exists. systemd then
+# fails at EXEC and retries forever, which shows up as a status=203/EXEC loop
+# in the journal - tens of thousands of lines - rather than as a moved path.
+if [[ -f "$SYS_UNIT" ]] && grep -q "ExecStart=$VOICE_DIR/" "$SYS_UNIT"; then
+    ok "voice-server is already a system service on the current paths."
 elif [[ ! -d "$VOICE_DIR" ]]; then
     info "Voice server not installed yet; skipping. Run ubuntu/06-voice.sh first."
 elif [[ "$APPLY" == yes ]]; then
+    if [[ -f "$SYS_UNIT" ]]; then
+        info "Rewriting the system unit in place; it names paths that are no longer there."
+    fi
     sudo tee "$SYS_UNIT" >/dev/null <<EOF
 [Unit]
 Description=Whisper + Kokoro voice server (OpenAI-compatible)
@@ -169,7 +177,12 @@ EOF
     ok "voice-server now runs as a system service on port 8100."
     note_change
 else
-    todo "voice-server is a user unit. --apply promotes it to a system unit."
+    if [[ -f "$SYS_UNIT" ]]; then
+        warn "voice-server is a system service whose ExecStart is not on disk: $(grep -m1 -o 'ExecStart=[^ ]*' "$SYS_UNIT")."
+        todo "  ./server/01-server-base.sh --apply rewrites it from the current APPS."
+    else
+        todo "voice-server is a user unit. --apply promotes it to a system unit."
+    fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -264,13 +277,17 @@ PAUSE_BIN=/usr/local/bin/ai-pause
 # added Argo CD ordering and the GPU queue drain. Version 3 states the card
 # rule at the one place a Strata start is typed by hand - ai-resume's hint -
 # because the room left for a second workload is decided there, not in the
-# preset.
-HELPERS_VERSION=3
+# preset. Version 4 makes that hint an actual start: ai-resume ends by asking
+# which pack answers, numbered so the choice is one keystroke, with coder-iq1_m
+# as the default. A resume that restored the platform and left nothing serving
+# was half the job. Version 5 moves that default onto the NVFP4 pack, which is
+# now the kit's default pack.
+HELPERS_VERSION=5
 
 write_helpers() {
     sudo tee "$PAUSE_BIN" >/dev/null <<'PAUSE_EOF'
 #!/usr/bin/env bash
-# helpers-version: 3
+# helpers-version: 5
 # Free the server platform's memory so a larger model - or a game - can have it.
 #
 #   ai-pause              scale platform workloads to zero, stop the model server
@@ -331,6 +348,16 @@ fi
 if [[ "$only_games" != yes ]]; then
     if command -v strata >/dev/null 2>&1; then
         strata launch --stop >/dev/null 2>&1 && echo "  stopped Strata" || true
+        # The unit that holds a pack open past its terminal is a watch loop,
+        # and it ends only when the engine stops answering. Stopping the
+        # engine leaves that loop still running under a unit that owns nothing
+        # - ops/switch.sh stops the same units on its own path, and this
+        # script cannot call it. Found by their command line, because a
+        # transient unit's name carries nothing to match on.
+        for u in $(systemctl --user list-units --type=service --no-pager 2>/dev/null \
+                     | awk '/strata launch/ {print $1}' | grep -E '^run-[a-z0-9-]+\.service$'); do
+            systemctl --user stop "$u" 2>/dev/null || true
+        done
     fi
     systemctl is-active --quiet llama-server 2>/dev/null && \
         sudo systemctl stop llama-server && echo "  stopped llama.cpp" || true
@@ -348,7 +375,7 @@ PAUSE_EOF
 
     sudo tee /usr/local/bin/ai-resume >/dev/null <<'RESUME_EOF'
 #!/usr/bin/env bash
-# helpers-version: 3
+# helpers-version: 5
 # Reverse ai-pause, restoring the replica counts it recorded.
 set -euo pipefail
 STATE=/var/lib/ai-pause
@@ -402,22 +429,128 @@ fi
 systemctl is-enabled --quiet llama-server 2>/dev/null && \
     sudo systemctl start llama-server && echo "  started llama.cpp" || true
 
-echo
-echo "  Strata is not restarted automatically - choose a pack:"
-echo "      strata launch --list-presets"
-echo "      strata launch --preset <name>"
-echo "  The card is shared, not handed over: the engine settings this kit"
-echo "  installs ride inside the preset, but the room left for anything else"
-echo "  on the card is decided at this start, so a pack that is to keep a"
-echo "  GGUF or ComfyUI beside it says so here -"
-echo "      STRATA_VRAM_RESERVE_MIB=8192 strata launch --preset <name>"
-echo "  and ./ops/switch.sh status says what the card has left."
+# Strata is the one thing a resume cannot decide for you: which pack answers.
+# Everything above is a recorded fact being put back; this is a choice, and it
+# is asked last so it is made against a machine that is already restored. The
+# packs are numbered because the choice is a keystroke, not a name to type or
+# paste - the default is put first so that a blank line and a 1 are the same
+# answer.
+STRATA_DEFAULT=nvfp4-nvfp4
+
+pack_rows() {
+    # name, quant, context window - the two facts that tell the packs apart at
+    # a glance. The CLI's own list is the truth here, so nothing is cached.
+    if command -v jq >/dev/null 2>&1; then
+        strata launch --list-presets --output json 2>/dev/null \
+            | jq -r '.presets[] | [.name, .model, (((.context / 1024 | floor) | tostring) + "K")] | @tsv'
+    else
+        strata launch --list-presets 2>/dev/null | awk '{print $1 "\t\t"}'
+    fi
+}
+
+packs=()
+while IFS=$'\t' read -r name quant ctx; do
+    [[ -n "$name" ]] || continue
+    packs+=("$name|$quant|$ctx")
+done < <(pack_rows)
+
+if [[ ${#packs[@]} -eq 0 ]]; then
+    echo
+    echo "  Strata has no saved presets to choose from; set one up with"
+    echo "      strata launch --model <size>"
+elif [[ ! -t 0 ]]; then
+    # No terminal to ask through - a resume from a script, a pipe, a cron line.
+    # Starting a 16 GB pack on a machine nobody is looking at is not ours to do
+    # silently, so this prints the choice instead of making one.
+    echo
+    echo "  Strata was not started: no terminal to ask through. Pick one -"
+    printf '      strata launch --preset %s\n' "${packs[0]%%|*}"
+    printf '      (the others: %s)\n' "$(printf '%s\n' "${packs[@]:1}" | cut -d'|' -f1 | paste -sd' ' -)"
+else
+    # The default first, the rest in the order the CLI lists them (most recent
+    # start first), so the list is the same one you have been choosing from.
+    ordered=()
+    for row in "${packs[@]}"; do
+        [[ "${row%%|*}" == "$STRATA_DEFAULT" ]] && ordered+=("$row")
+    done
+    for row in "${packs[@]}"; do
+        [[ "${row%%|*}" == "$STRATA_DEFAULT" ]] || ordered+=("$row")
+    done
+
+    echo
+    echo "  Which pack answers now? 1 is the default - press enter for it."
+    i=0
+    for row in "${ordered[@]}"; do
+        i=$((i + 1))
+        IFS='|' read -r name quant ctx <<< "$row"
+        printf '   %2d  %-24s %-12s %s%s\n' "$i" "$name" "${quant:-?}" "${ctx:-?}" \
+               "$([[ $i -eq 1 ]] && echo '   <- default' || echo '')"
+    done
+    echo
+
+    pick=
+    read -r pick || pick=
+    case "$pick" in
+        ''|1) pick="${ordered[0]%%|*}" ;;
+    esac
+    if [[ "$pick" =~ ^[0-9]+$ ]]; then
+        # 0 is refused rather than wrapped: bash reads ordered[-1] as the last
+        # pack, and a typed 0 would start the wrong one.
+        [[ "$pick" -ge 1 ]] || { echo "  No pack number $pick; nothing was started."; exit 0; }
+        row="${ordered[pick - 1]:-}"
+        [[ -n "$row" ]] || { echo "  No pack number $pick; nothing was started."; exit 0; }
+        pick="${row%%|*}"
+    else
+        # A name typed by hand still counts - the number is the easy path, not
+        # the only one.
+        found=no
+        for row in "${ordered[@]}"; do
+            [[ "${row%%|*}" == "$pick" ]] && found=yes
+        done
+        [[ "$found" == yes ]] || { echo "  '$pick' is not one of these; nothing was started."; exit 0; }
+    fi
+
+    echo "  Starting $pick on 8080. It takes the whole card: a GGUF or ComfyUI"
+    echo "  that fits what is left starts after it, one that does not fails in"
+    echo "  its loader. Hold room aside only for the start that needs it -"
+    echo "      STRATA_VRAM_RESERVE_MIB=6144 strata launch --preset $pick"
+    echo "  and ./ops/switch.sh status says what the card has left."
+    # Not a plain launch. This script runs at boot, from a session that may be
+    # closed before the pack is done loading, and a pack started in that
+    # session's scope dies when the session is. The unit is held open until the
+    # engine stops answering - a unit that exits on the contrary moves the
+    # daemonised engine back into the caller's cgroup, which is the bug.
+    # The wait below is the launch's own contract: systemd-run returns the
+    # moment the unit starts, and this used to block until the pack answered.
+    # The window is asked for rather than read from the preset: a preset's
+    # --max-context is what setup chose for it, and 262144 is the top of what
+    # these models were trained for. STRATA_CONTEXT_TOKENS overrides it.
+    systemd-run --user --collect --slice=user.slice -p LimitRTTIME=infinity -- \
+      bash -c '
+          strata launch "$@" || exit 1
+          down=0
+          while :; do
+              if strata launch --status >/dev/null 2>&1; then down=0
+              else
+                  down=$(( down + 1 ))
+                  [ "$down" -ge 2 ] && break
+              fi
+              sleep 15
+          done
+      ' _ --context "${STRATA_CONTEXT_TOKENS:-262144}" --preset "$pick" --yes --no-tui --restart
+    started=no
+    for i in $(seq 1 240); do
+        if strata launch --status >/dev/null 2>&1; then started=yes; break; fi
+        sleep 5
+    done
+    [[ "$started" == yes ]] || echo "  $pick did not start; ./ops/switch.sh status says what the card has."
+fi
 RESUME_EOF
     sudo chmod +x /usr/local/bin/ai-resume
 
     sudo tee /usr/local/bin/ai-status >/dev/null <<'STATUS_EOF'
 #!/usr/bin/env bash
-# helpers-version: 3
+# helpers-version: 5
 # What is running, and what it is costing in memory and VRAM.
 set -uo pipefail
 

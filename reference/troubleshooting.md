@@ -223,6 +223,44 @@ Underneath it is a load, not a transfer. `strata launch` downloads a pack and th
 
 Two things follow. **Run the installer from a plain console or `tmux`, never an editor's built-in terminal** — the terminal is the download's parent, so killing the editor kills the download too, which is why it looks like the download keeps failing. And `07-strata.sh` now runs each load inside `systemd-run --user --scope -p MemoryMax=`, set to RAM minus 6 GB, so an overrun kills Strata rather than your session. On a 96 GB machine that cap never binds.
 
+**A pack that was up this morning is gone this afternoon, and nothing says why.**
+This is the same cgroup as the entry above, seen from the other side: the engine
+was a child of the terminal that started it, so closing that editor, logging out,
+or a Ctrl+C in that window ends the model — and it ends *cleanly*, which is why
+it reads as software rather than as the window that was holding it. The logs are
+Strata's own, not systemd's, and there are three of them per pack:
+
+```sh
+ls -la /home/rilwan/.local/state/strata/runtime/       # launch-<profile>.server.log, .host.log
+ls -la /home/rilwan/.local/state/strata/launch/        # <preset>.engine.log
+tail -50 /home/rilwan/.local/state/strata/runtime/launch-coder-iq1_m.server.log
+```
+
+A death that was the terminal reads like this in those files, and nothing else:
+
+```
+[strata] stopped
+the server ended on its own (exit code 0)
+```
+
+No signal, no OOM, no crash — exit code 0 is the signature of a scope being
+torn down, and it is why `journalctl -k` and `journalctl --user -u systemd-oomd`
+both come back empty. The engine's own cgroup is the answer to "was it mine or
+the machine's":
+
+```sh
+strata launch --status                            # the pid is in the state dir
+ps -o pid,ppid,cgroup -p <pid>                    # the cgroup is the parent, not the tree
+```
+
+A path containing `app-com.microsoft.VSCode-<n>.scope` means the editor owns the
+model. `user.slice/run-pNNN-iNNN.service` means a unit does, and closing anything
+cannot reach it. `ops/switch.sh` and `ops/up.sh` start every pack in that second
+shape now; a `strata launch` typed by hand still takes the first. The same check
+settles the other hazard Strata warns about at every start — a `RTTIME` of
+`200000` us inherited from the desktop session, which Linux answers with signal 9
+and no message. The unit lifts it; a hand-typed launch does not.
+
 Distinguish the failure modes before changing anything. There are three, not two, and they need different queries:
 
 ```sh
@@ -281,6 +319,32 @@ The server falls back to CPU automatically and logs a warning. To force it: `--w
 
 **Speech returns 400 for mp3.**
 `libsndfile` in that wheel lacks MP3 encoding. Use `response_format=wav`, which always works.
+
+**`voice-server.service` loops forever with `status=203/EXEC`.**
+203 is systemd's own code for *could not exec the file at all* — the program is
+fine, its path is gone. The unit is a **system** unit (`/etc/systemd/system/voice-server.service`,
+root-owned, needs `sudo systemctl`), and `ops/reorganise-home.sh` moved the app
+out from under it: the unit still names `/home/rilwan/apps/voice`, which no
+longer exists, while the app is at `/home/rilwan/ai/apps/voice`. `Restart=on-failure`
+then retries every ten seconds forever, so the restart counter is in the thousands
+and the journal is unreadable long before the symptom is.
+
+```sh
+grep -E '^(WorkingDirectory|ExecStart)' /etc/systemd/system/voice-server.service
+sudo journalctl -u voice-server -n 20 --no-pager
+```
+
+`./server/01-server-base.sh --apply` rewrites that unit from the current paths —
+it is the only script that can, since the file is root-owned and the script runs
+the `sudo` itself. The user-level copy that used to serve 8100 is renamed
+`voice-server.service.replaced-by-system-unit` rather than deleted, so the name
+cannot be started again by the next script that reaches for it.
+
+The same shape bit Open WebUI from the other direction: a unit that a later
+phase retired kept *running*, because `disable` only removes the login symlink
+and never stops the process, and `ops/up.sh` starting it again revived it. Its
+file is now renamed `open-webui.service.replaced-by-platform`, and the cluster
+owns port 3000.
 
 ## Remote access
 

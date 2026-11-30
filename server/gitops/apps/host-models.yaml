@@ -1,0 +1,34 @@
+# The in-cluster names for the services that run on the host: the socat
+# DaemonSet and the Service records that point at it.
+#
+# Adopted from what server/03-platform.sh already applied, which is why this
+# starts on manual sync:
+#
+#   1. gitops diff                 prove the render matches what is live
+#   2. gitops sync host-models     Argo CD reports Synced, changing nothing
+#   3. gitops automate host-models only once step 2 has been boring twice
+#
+# No ignoreDifferences block: ai-pause scales Deployments and StatefulSets,
+# and everything here is a DaemonSet and a Service. There is no replica count
+# for it to fight over.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: host-models
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git://gitops.platform.svc.cluster.local:9418/gitops.git
+    targetRevision: main
+    path: rendered/host-models
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform
+
+  # No `automated` key: manual sync until you say otherwise.
+  # `gitops automate host-models` adds:
+  #     automated: {prune: false, selfHeal: true}
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false

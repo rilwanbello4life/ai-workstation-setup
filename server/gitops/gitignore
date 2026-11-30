@@ -44,6 +44,12 @@ charts/*.tgz
 # it must replace. Local history, not desired state - never reconciled.
 *.v1-backup
 
+# Bytecode left in an image context. The gpu-queue image copies its app
+# directory, so a .pyc that travels with the source changes the COPY layer's
+# hash: the same code builds a different image, and every later diff against
+# it is a lie. Nothing here imports compiled code, so it is noise, not state.
+**/__pycache__/
+
 # Editor noise
 *.swp
 *~

@@ -46,7 +46,7 @@ spec:
         # updates the ConfigMap and nothing picks it up until the next
         # unrelated restart, which is a genuinely confusing way to lose an
         # afternoon.
-        checksum/config: {{ include "platform.litellmConfig" . | sha256sum }}
+        checksum/config: {{ include "litellm.config" . | sha256sum }}
     spec:
       # Ubuntu 24.04's AppArmor profile will not let a container process
       # signal its own child. LiteLLM's Prisma CLI spawns a schema-engine,
@@ -121,4 +121,4 @@ metadata:
   namespace: {{ .Values.namespace }}
 data:
   config.yaml: |
-{{ include "platform.litellmConfig" . | indent 4 }}
+{{ include "litellm.config" . | indent 4 }}
