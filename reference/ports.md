@@ -19,6 +19,7 @@ For routine access from a phone or laptop, see [remote-access.md](remote-access.
 | **Voice server** | 8100 | `http://127.0.0.1:8100/v1` | OpenAI audio endpoints |
 | **ComfyUI** | 8188 | web UI + `/prompt` | its own JSON graph API |
 | **Open WebUI** (optional) | 3000 | web UI | front-end for the others |
+| **DeepSeek Harness** (dsh) | 3080 | web UI | front-end for the others; user unit `dsh-web.service` |
 | **Ollama** (if installed) | 11434 | `http://127.0.0.1:11434/v1` | OpenAI |
 
 Open WebUI defaults to **8080**, which collides with Strata, so always start it with `--port 3000`. Basalt defaults to **8080** for the same reason — it is a second engine over the same card — so [`../ubuntu/14-basalt.sh`](../ubuntu/14-basalt.sh) writes **8082** into its config instead of leaving the collision to be discovered as a service that will not bind.

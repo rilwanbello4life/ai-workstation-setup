@@ -470,7 +470,7 @@ unit_on platform-forward.service && ok "platform-forward.service" "ports publish
     || miss "platform-forward.service" "part of server/03-platform.sh"
 
 sec "Listening ports"
-for p in 8080:Strata 8081:llama.cpp 8188:ComfyUI 8100:voice 4000:LiteLLM 5432:Postgres 3000:Open-WebUI 5678:n8n; do
+for p in 8080:Strata 8081:llama.cpp 8188:ComfyUI 8100:voice 4000:LiteLLM 5432:Postgres 3000:Open-WebUI 5678:n8n 3080:dsh; do
     port="${p%%:*}"; name="${p##*:}"
     listening "$port" && ok "$name" "listening on $port" || note "$name" "not listening on $port"
 done

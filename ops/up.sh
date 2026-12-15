@@ -111,6 +111,19 @@ if systemctl --user is-active --quiet open-webui.service 2>/dev/null; then
     systemctl --user stop open-webui.service 2>/dev/null || true
 fi
 
+# DeepSeek Harness (ubuntu/15-deepseek-harness.sh) is a user unit that boots
+# through lingering, so it belongs to the user level above and not to the
+# system list. Same rule as every unit here: start it only when it is enabled
+# but not running, and say so.
+if systemctl --user is-active --quiet dsh-web.service 2>/dev/null; then
+    ok "dsh-web (DeepSeek Harness UI)"
+elif systemctl --user is-enabled --quiet dsh-web.service 2>/dev/null; then
+    warn "dsh-web is enabled but not running - starting it."
+    systemctl --user start dsh-web.service && ok "dsh-web started." \
+        || { err "dsh-web failed to start: systemctl --user status dsh-web.service"
+             problems=$(( problems + 1 )); }
+fi
+
 # ---------------------------------------------------------------------------
 if ! have kubectl || ! systemctl list-unit-files k3s.service >/dev/null 2>&1; then
     section "Done"
