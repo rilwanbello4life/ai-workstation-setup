@@ -394,11 +394,10 @@ Strata - the MoE packs, the main local model server.
 
       ops/switch.sh strata unsloth-ud-iq4_xs --pause-cluster
 
-  unsloth-ud-q4_k_xl does not need to be told. It is the one pack that
-  cannot fit while anything else is resident, so switching to it stops every
-  workload and pauses the cluster on its own - the table is
-  ubuntu/common.sh (strata_pack_needs_machine), and it is one line to add
-  a pack to.
+  A pack that cannot fit while anything else is resident does not need to be
+  told either: switching to it stops every workload and pauses the cluster on
+  its own - the table is ubuntu/common.sh (strata_pack_needs_machine), and
+  it is one line to add a pack to.
 
   Remember that leaves the cluster scaled to zero - 'ai-resume' or
   'r1wc start pause' brings it back, and the state survives a reboot.

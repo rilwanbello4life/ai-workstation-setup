@@ -431,4 +431,26 @@ All three 96 GB packs are in that 1 006 GB. `unsloth/UD-IQ4_XS` runs with the cl
 
 **`--tier all` is not the whole catalogue.** It is 14 of Strata's 28 family/model combinations — everything this *drive* holds, not everything Strata offers. The other 14 are listed under "Still out of reach" above and enumerated with live sizes by `./07-strata.sh --catalogue`.
 
+## Qwen4-35B-A3B — on disk, readable since engine 0.1.73
+
+Downloaded 2026-12-08 to `Models/qwen4-35b-a3b/`, one directory for the set the way the nvfp4 set keeps its components together:
+
+| File | Size | What it is |
+|---|---:|---|
+| `Qwen4-35B-A3B-Compact-abliterated.strata` | 11 GB | the model, a single-file `.strata` bundle (magic `STRATA`, v1.1) |
+| `Qwen4-35B-A3B-PLE-Q8_0.gguf` | 21 GB | per-layer embedding component, 8-bit |
+| `Qwen4-35B-A3B-PLE-Q4.gguf` | 11 GB | the same component, 4-bit — the one this card can hold |
+| `Qwen4-35B-A3B-MTP.strata` | 358 MB | the MTP drafter, attached automatically as a sidecar |
+
+**Engine 0.1.67 could not open these; the updated stack reads them.** The old terminal refused the bundles outright and called the PLE files "no usable tokenizer" (they are components, not standalone models, like the nvfp4 set's `ple-fp8.gguf`). After `strata update` to **engine 0.1.73 / control 0.1.78**, `models import --plan` reports the bundle as *plausible* — "a custom build of Qwen4-35B-A3B: Strata runs them with the settings of Compact" — finds the draft layer and picture reader beside it, and uses every file where it lies, copying nothing.
+
+**Registered 2026-12-09 as the preset `qwen4-35b-a3b-compact`** — it appears on the `r1wc` models screen and starts with `strata launch --preset qwen4-35b-a3b-compact` or `ops/switch.sh strata qwen4-35b-a3b-compact`. It runs at 256K (the plan's 128K default is only a default; 256K is the floor here), pictures off, MTP sidecar on, and it loads **with the platform up** — the 12 GB pack on the card, its own `strata-q4-lite` engine, which the shared supervisor swaps in like any other pack.
+
+**Two things this build taught, both now handled:**
+
+1. **A person's own `.strata` build never gets its tokenizer downloaded.** setup looks for four pinned files (`tokenizer.json` + three small ones, pinned to `Qwen/Qwen4-35B-A3B` rev `e45bb952`) only *beside the model*, in a `tokenizer/` folder; missing, the engine dies at start with "the model's tokenizer is missing". They are fetched and sha-verified in `Models/qwen4-35b-a3b/tokenizer/` now — keep them if the set is ever moved.
+2. **`launch` serves; only `--save-preset NAME` registers.** And starting a pack to register it makes it the *serving* pack — apps still asking the old model name error until it is pulled back, so switch the incumbent back in the same breath.
+
+The stack chose `PLE-Q8_0.gguf` when both quants sat beside the bundle; `PLE-Q4.gguf` is the spare if the 8-bit table ever has to go to make room. The MTP drafter is 358 MB and never the constraint.
+
 See [partition-layout.md](partition-layout.md) for the full disk budget and [ram-upgrade-decision.md](ram-upgrade-decision.md) for the add-versus-swap decision behind the two memory columns on this page.

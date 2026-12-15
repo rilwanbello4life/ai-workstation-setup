@@ -332,7 +332,33 @@ MODELS=(
     "unsloth|UD-IQ4_XS|f|94|Unsloth UD-IQ4_XS - 62 GB of experts, 96 GB only"
     "unsloth|UD-Q4_K_XL|g|111|Unsloth UD-Q4_K_XL - 78 GB of experts, needs ai-pause"
     "nvfp4|NVFP4|g|128|NVFP4 - 70 GB of experts, FP4 tensor cores"
+    "qwen4-35b-a3b|Compact|a|12|Qwen4-35B-A3B Compact, abliterated - custom .strata build, own engine, MTP drafter"
 )
+
+# Qwen4-35B-A3B Compact (custom build) - registered as the preset
+# 'qwen4-35b-a3b-compact' on 2026-12-09. Files under Models/qwen4-35b-a3b/:
+# the .strata bundle (the model, the "Compact" tier, 11 GB), PLE-Q8_0.gguf
+# (its per-layer embedding component - the stack picked the 8-bit one when
+# both sat beside it; PLE-Q4.gguf is the spare), MTP.strata (the drafter,
+# found and attached on its own), and tokenizer/ (four files pinned to
+# Qwen/Qwen4-35B-A3B rev e45bb952 - see below).
+#
+# Two things about custom .strata builds that cost a debugging session each:
+#
+#   1. The tokenizer is never downloaded for a person's own files (setup.py
+#      says so outright). The four pinned files must sit in a tokenizer/
+#      folder BESIDE the bundle; setup converts them into the vocab.json set
+#      under packs/. Fetched once from the pinned HF revision and verified
+#      against its pinned sha256 - they are in the model folder now.
+#   2. A launch only serves; --save-preset NAME is what makes it a preset,
+#      and r1wc's models screen lists presets. Starting it to register it
+#      also makes it the serving pack - switch back to the incumbent in the
+#      same breath ('strata launch --preset <old>') or the apps still
+#      asking for the old model name error until something pulls it back.
+#
+# Re-register after moving the files: the same command with --save-preset
+# qwen4-35b-a3b-compact. Context is 256K (the plan's 128K default is only a
+# default; 256K is the floor on this machine whenever a pack offers it).
 
 # ---------------------------------------------------------------------------
 # --catalogue: ask Strata what it offers and what each pack costs, rather
